@@ -2,12 +2,13 @@
 
 using Microsoft::WRL::ComPtr;
 
-HRESULT Device::Init(HWND hwnd, UINT width, UINT height)
+HRESULT Device::Init(HWND hwnd, UINT width, UINT height, bool useWarp)
 {
 	m_Width = width;
 	m_Height = height;
+	m_IsWarp = useWarp;
 
-	HRESULT hr = CreateDeviceSwapChain(hwnd, width, height);
+	HRESULT hr = CreateDeviceSwapChain(hwnd, width, height, useWarp);
 	if (FAILED(hr)) return hr;
 
 	hr = CreateRenderTarget();
@@ -46,7 +47,7 @@ void Device::Present()
 	m_SwapChain->Present(1, 0);		// VSync On
 }
 
-HRESULT Device::CreateDeviceSwapChain(HWND hwnd, UINT width, UINT height)
+HRESULT Device::CreateDeviceSwapChain(HWND hwnd, UINT width, UINT height, bool useWarp)
 {
 	UINT flags = 0;
 #ifdef _DEBUG
@@ -70,7 +71,9 @@ HRESULT Device::CreateDeviceSwapChain(HWND hwnd, UINT width, UINT height)
 	D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
 
 	return D3D11CreateDeviceAndSwapChain(
-		nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags,
+		nullptr,
+		useWarp ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE,
+		nullptr, flags,
 		&level, 1, D3D11_SDK_VERSION,
 		&sd, &m_SwapChain, &m_Device, nullptr, &m_Context);
 }
@@ -166,4 +169,14 @@ HRESULT Device::CreateInputLayout(const D3D11_INPUT_ELEMENT_DESC* desc, UINT num
 	return m_Device->CreateInputLayout(desc, num,
 	                                   vsCode->GetBufferPointer(), vsCode->GetBufferSize(),
 	                                   ppLayout);
+}
+
+HRESULT Device::GetBackbufferTexture(ID3D11Texture2D** ppTexture) const
+{
+	if (!ppTexture || !m_SwapChain)
+	{
+		return E_INVALIDARG;
+	}
+
+	return m_SwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(ppTexture));
 }

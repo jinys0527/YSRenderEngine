@@ -71,6 +71,7 @@
     <ClInclude Include="Shader.h" />
     <ClInclude Include="Device.h" />
     <ClInclude Include="GpuProfiler.h" />
+    <ClInclude Include="ImageIO.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="MathUtil.cpp" />
@@ -78,6 +79,7 @@
     <ClCompile Include="Shader.cpp" />
     <ClCompile Include="Device.cpp" />
     <ClCompile Include="GpuProfiler.cpp" />
+    <ClCompile Include="ImageIO.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />

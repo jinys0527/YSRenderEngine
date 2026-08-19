@@ -72,11 +72,13 @@
   <ItemGroup>
     <ClInclude Include="RenderResource.h" />
     <ClInclude Include="ResourceRegistry.h" />
+    <ClInclude Include="GoldenImage.h" />
     <ClInclude Include="RenderPass.h" />
     <ClInclude Include="RenderPipeline.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ResourceRegistry.cpp" />
+    <ClCompile Include="GoldenImage.cpp" />
     <ClCompile Include="RenderPipeline.cpp" />
   </ItemGroup>
   <ItemGroup>

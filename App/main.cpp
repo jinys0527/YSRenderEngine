@@ -12,6 +12,7 @@
 #include "ResourceRegistry.h"
 
 #include "DemoPasses.h"
+#include "GoldenRunner.h"
 
 #include <memory>
 #include <string>
@@ -90,11 +91,13 @@ struct Vertex
 
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 {
+	const GoldenOptions golden = ParseGoldenOptions();
+
 	HWND hwnd = InitWindow(hInstance, kWidth, kHeight);
 	if (!hwnd) return 0;
 
 	Device device;
-	if (FAILED(device.Init(hwnd, kWidth, kHeight))) return 0;
+	if (FAILED(device.Init(hwnd, kWidth, kHeight, golden.useWarp))) return 0;
 
 	//-------------------------------------------------------------
 	// 리소스 선언
@@ -153,6 +156,17 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 		}
 		MessageBoxW(hwnd, message.c_str(), L"YSRenderEngine", MB_OK | MB_ICONERROR);
 		return 0;
+	}
+
+	// 골든 테스트 모드 : 케이스를 돌리고 종료 코드로 성패를 알린다.
+	// 계측은 붙이지 않는다 — 검증 실행에 프로파일링 부하를 섞지 않는다.
+	if (golden.enabled)
+	{
+		const int failed = RunGoldenTests(device, pipeline, registry, golden);
+
+		registry.Release();
+		device.Release();
+		return failed;
 	}
 
 	// 패스 경계가 명시적이라 계측이 한 줄로 붙는다.
