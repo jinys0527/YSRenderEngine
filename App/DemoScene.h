@@ -52,8 +52,16 @@ public:
 	// 사다리 3번 검증용. 노말맵을 끄면 지오메트리 노말만 쓴다.
 	void SetNormalMapEnabled(bool enabled) { m_NormalMapEnabled = enabled; }
 
+	// 사다리 4번 검증용. 반투명 패널을 씬에 넣는다.
+	void SetTransparentEnabled(bool enabled) { m_TransparentEnabled = enabled; }
+
 private:
 	std::unique_ptr<ys::Mesh> m_Sphere;
+
+	// 반투명 패널. 서로 겹치게 놓아야 정렬 오류가 드러난다.
+	static constexpr int kPanels = 4;
+	std::unique_ptr<ys::Mesh> m_Panel;
+	ys::Material              m_PanelMaterial[kPanels];
 
 	// 바닥을 세 줄로 나눈다. 같은 텍스처를 Point / Linear / Anisotropic
 	// 으로 각각 샘플링해서 차이를 한 화면에서 보게 하려는 것이다.
@@ -74,6 +82,7 @@ private:
 	bool m_TexturesEnabled = true;
 	bool m_AssetOnly = false;
 	bool m_NormalMapEnabled = true;
+	bool m_TransparentEnabled = false;
 
 	// Triworld 에셋. 저장소 밖 경로라 없을 수 있다.
 	ys::AssetLoader m_AssetLoader;

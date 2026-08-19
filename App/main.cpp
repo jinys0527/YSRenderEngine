@@ -13,6 +13,7 @@
 #include "ResourceRegistry.h"
 
 #include "TonemapPass.h"
+#include "TransparentPass.h"
 #include "DemoScene.h"
 #include "OpaquePass.h"
 #include "GoldenRunner.h"
@@ -150,9 +151,13 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	// 패스 구성
 	//-------------------------------------------------------------
 	auto opaquePass = std::make_unique<ys::OpaquePass>(sceneColor, sceneDepth);
+	auto transparentPass = std::make_unique<ys::TransparentPass>(sceneColor, sceneDepth);
 	auto tonemapPass = std::make_unique<ys::TonemapPass>(sceneColor, backbuffer);
 
+	// 투명 패스는 불투명과 같은 셰이더를 쓴다. 원본도 투명 유닛이 같은
+	// Effect 를 썼다 — 다른 것은 정렬과 블렌드 상태뿐이다.
 	if (FAILED(opaquePass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
+	    FAILED(transparentPass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
 	    FAILED(tonemapPass->Init(device, states, L"..\\..\\App\\Shaders\\Tonemap.hlsl")))
 	{
 		MessageBoxW(hwnd, L"셰이더 로드 실패", L"YSRenderEngine", MB_OK | MB_ICONERROR);
@@ -160,10 +165,12 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	}
 
 	ys::OpaquePass* opaque = opaquePass.get();
+	ys::TransparentPass* transparent = transparentPass.get();
 	ys::TonemapPass* tonemap = tonemapPass.get();
 
 	ys::RenderPipeline pipeline;
 	pipeline.AddPass(std::move(opaquePass));
+	pipeline.AddPass(std::move(transparentPass));
 	pipeline.AddPass(std::move(tonemapPass));
 
 	// Triworld 에셋 로드 시도. 저장소 밖 경로라 없을 수 있고,
@@ -194,6 +201,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	ys::FrameData frameData;
 	scene.BuildFrame(frameData);
 	opaque->SetFrameData(&frameData);
+	transparent->SetFrameData(&frameData);
 	tonemap->SetFrameData(&frameData);
 
 	// 의존성 검증. 쓰지 않은 리소스를 읽거나, 같은 리소스를 읽으면서

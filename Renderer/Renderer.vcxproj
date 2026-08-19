@@ -81,6 +81,7 @@
     <ClInclude Include="ShaderConstants.h" />
     <ClInclude Include="StateCache.h" />
     <ClInclude Include="TonemapPass.h" />
+    <ClInclude Include="TransparentPass.h" />
     <ClInclude Include="Texture.h" />
     <ClInclude Include="RenderPass.h" />
     <ClInclude Include="RenderPipeline.h" />
@@ -93,6 +94,7 @@
     <ClCompile Include="OpaquePass.cpp" />
     <ClCompile Include="StateCache.cpp" />
     <ClCompile Include="TonemapPass.cpp" />
+    <ClCompile Include="TransparentPass.cpp" />
     <ClCompile Include="Texture.cpp" />
     <ClCompile Include="RenderPipeline.cpp" />
   </ItemGroup>

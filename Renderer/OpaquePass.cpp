@@ -46,9 +46,10 @@ namespace ys
 		if (FAILED(hr)) return hr;
 
 		// 스테이트는 캐시에서 받는다. 같은 서술이면 다른 패스와 공유된다.
-		m_DepthState = states.GetDepthStencil(StateCache::DepthDefault());
+		// 뎁스·블렌드는 파생 클래스가 정한다.
+		m_DepthState = states.GetDepthStencil(DepthDesc());
 		m_RasterState = states.GetRasterizer(StateCache::RasterSolidBackCull());
-		m_BlendState = states.GetBlend(StateCache::BlendOpaque());
+		m_BlendState = states.GetBlend(BlendDesc());
 
 		m_Samplers[static_cast<size_t>(SamplerMode::Point)] =
 			states.GetSampler(StateCache::SamplerPointWrap());
@@ -70,10 +71,40 @@ namespace ys
 		return S_OK;
 	}
 
+	D3D11_DEPTH_STENCIL_DESC OpaquePass::DepthDesc() const
+	{
+		return StateCache::DepthDefault();
+	}
+
+	D3D11_BLEND_DESC OpaquePass::BlendDesc() const
+	{
+		return StateCache::BlendOpaque();
+	}
+
+	void OpaquePass::BuildDrawOrder(std::vector<const RenderItem*>& out) const
+	{
+		out.clear();
+		if (!m_Frame) return;
+
+		for (const RenderItem& item : m_Frame->Items(Layer()))
+		{
+			out.push_back(&item);
+		}
+	}
+
 	void OpaquePass::Setup(PassBuilder& builder)
 	{
-		builder.WriteAndClear(m_Color, m_ClearColor);
-		builder.WriteAndClearDepth(m_Depth);
+		if (ClearOnEntry())
+		{
+			builder.WriteAndClear(m_Color, m_ClearColor);
+			builder.WriteAndClearDepth(m_Depth);
+		}
+		else
+		{
+			// 불투명 패스가 이미 지웠다. 여기서 또 지우면 그걸 날려버린다.
+			builder.Write(m_Color);
+			builder.Write(m_Depth);
+		}
 	}
 
 	void OpaquePass::UploadPerFrame(ID3D11DeviceContext* dxdc)
@@ -215,8 +246,14 @@ namespace ys
 		const XMMATRIX view = XMLoadFloat4x4(&m_Frame->camera.view);
 		const XMMATRIX viewProj = XMLoadFloat4x4(&m_Frame->camera.viewProj);
 
-		for (const RenderItem& item : m_Frame->Items(RenderLayer::Opaque))
+		// 그릴 순서는 파생 클래스가 정한다. 투명은 거리 순으로 정렬된다.
+		std::vector<const RenderItem*> order;
+		BuildDrawOrder(order);
+
+		for (const RenderItem* ptr : order)
 		{
+			const RenderItem& item = *ptr;
+
 			if (!item.mesh || !item.material)
 			{
 				continue;

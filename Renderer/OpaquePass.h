@@ -24,6 +24,8 @@ namespace ys
 	class OpaquePass : public RenderPass
 	{
 	public:
+		virtual ~OpaquePass() = default;
+
 		OpaquePass(ResourceHandle color, ResourceHandle depth)
 			: m_Color(color), m_Depth(depth) {}
 
@@ -36,6 +38,7 @@ namespace ys
 
 		// 매 프레임 App이 채워 넣는다.
 		void SetFrameData(const FrameData* frame) { m_Frame = frame; }
+		const FrameData* GetFrameData() const { return m_Frame; }
 
 		// 클리어 색. Triworld의 g_BkColor에 해당한다.
 		void SetClearColor(float r, float g, float b, float a)
@@ -46,7 +49,27 @@ namespace ys
 
 		uint32_t LastDrawCalls() const { return m_LastDrawCalls; }
 
-	private:
+	protected:
+		//--------------------------------------------------------------
+		// TransparentPass 가 재정의하는 지점.
+		//
+		// 드로우 루프·상수 버퍼 업로드·머티리얼 바인딩은 두 패스가 완전히
+		// 같다. Triworld도 투명 유닛이 불투명과 같은 Effect 를 썼다.
+		// 다른 것은 어느 레이어를 그리는가, 정렬을 하는가, 상태가 무엇인가
+		// 셋뿐이라 그 셋만 가상 함수로 뽑는다.
+		//--------------------------------------------------------------
+		virtual RenderLayer Layer() const { return RenderLayer::Opaque; }
+
+		// 진입 시 렌더 타겟을 지우는가. 불투명이 먼저 지우므로 투명은 안 지운다.
+		virtual bool ClearOnEntry() const { return true; }
+
+		// 그릴 순서를 정한다. 기본은 프레임 서술에 담긴 순서 그대로.
+		virtual void BuildDrawOrder(std::vector<const RenderItem*>& out) const;
+
+		// 이 패스가 쓸 상태. Init 에서 캐시에 요청한다.
+		virtual D3D11_DEPTH_STENCIL_DESC DepthDesc() const;
+		virtual D3D11_BLEND_DESC         BlendDesc() const;
+
 		template <typename T> using ComPtr = Microsoft::WRL::ComPtr<T>;
 
 		void UploadPerFrame(ID3D11DeviceContext* dxdc);

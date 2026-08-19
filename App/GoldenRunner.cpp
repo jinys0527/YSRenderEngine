@@ -11,6 +11,7 @@
 #include "GoldenImage.h"
 #include "RenderPipeline.h"
 #include "ResourceRegistry.h"
+#include "TransparentPass.h"
 
 #include "StateCache.h"
 
@@ -41,11 +42,32 @@ namespace
 	{
 		// 1번 : 라이팅 기본식과 노말. 텍스처를 끄고 음영만 본다.
 		{ "lighting", [](ys::RenderPipeline&, DemoScene& scene)
-		              { scene.SetTexturesEnabled(false); }, 3 },
+		              { scene.SetTexturesEnabled(false); scene.SetAssetOnly(false);
+		                scene.SetTransparentEnabled(false); }, 3 },
 
 		// 2번 : 텍스처 + 샘플러. 바닥 세 줄이 Point / Linear / Aniso 다.
 		{ "texturemapping", [](ys::RenderPipeline&, DemoScene& scene)
-		                    { scene.SetTexturesEnabled(true); scene.SetAssetOnly(false); }, 3 },
+		                    { scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                      scene.SetTransparentEnabled(false); }, 3 },
+
+		// 4번 : 알파 블렌딩 + 정렬. 정렬 off/on 두 장을 찍는다.
+		// 한 장만 있으면 정렬이 실제로 먹었는지 알 수 없다 —
+		// RenderItem을 넣는 순서를 일부러 거리 순이 아니게 뒀다.
+		{ "alphablend-unsorted", [](ys::RenderPipeline& pipeline, DemoScene& scene)
+		                         {
+		                             scene.SetAssetOnly(false);
+		                             scene.SetTransparentEnabled(true);
+		                             if (auto* p = pipeline.FindPass("Transparent"))
+		                                 static_cast<ys::TransparentPass*>(p)->SetSortEnabled(false);
+		                         }, 3 },
+
+		{ "alphablend", [](ys::RenderPipeline& pipeline, DemoScene& scene)
+		                {
+		                    scene.SetAssetOnly(false);
+		                    scene.SetTransparentEnabled(true);
+		                    if (auto* p = pipeline.FindPass("Transparent"))
+		                        static_cast<ys::TransparentPass*>(p)->SetSortEnabled(true);
+		                }, 3 },
 
 		// 에셋 케이스. 저장소 밖 에셋에 의존하므로 이 머신 전용이다 (C4).
 		// 에셋이 없으면 러너가 건너뛴다 — 절차적 케이스의 판정은 그대로 유지된다.
@@ -53,11 +75,13 @@ namespace
 		// 3번 : 노말맵. 같은 모델을 노말맵 off/on 으로 두 장 찍는다.
 		// 한 장만 있으면 "노말맵이 실제로 먹었나"를 알 수 없다.
 		{ "asset-dwarf-flat", [](ys::RenderPipeline&, DemoScene& scene)
-		                      { scene.SetAssetOnly(true); scene.SetNormalMapEnabled(false); },
+		                      { scene.SetAssetOnly(true); scene.SetNormalMapEnabled(false);
+		                        scene.SetTransparentEnabled(false); },
 		                      3, /*requiresAsset*/ true },
 
 		{ "asset-dwarf", [](ys::RenderPipeline&, DemoScene& scene)
-		                 { scene.SetAssetOnly(true); scene.SetNormalMapEnabled(true); },
+		                 { scene.SetAssetOnly(true); scene.SetNormalMapEnabled(true);
+		                   scene.SetTransparentEnabled(false); },
 		                 3, /*requiresAsset*/ true },
 	};
 

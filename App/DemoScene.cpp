@@ -273,6 +273,68 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 		m_FloorMaterial[i].samplerMode = modes[i];
 	}
 
+
+	//------------------------------------------------------------------
+	// 반투명 패널 (사다리 4번)
+	//
+	// XY 평면에 서 있는 정사각형 하나를 만들고 Z만 다르게 여러 장 놓는다.
+	// 서로 겹쳐야 정렬 오류가 드러난다 — 순서가 틀리면 뒤 패널이 앞 패널
+	// 위에 그려져서 색이 뒤바뀐다.
+	//------------------------------------------------------------------
+	{
+		const float h = 1.4f;
+
+		std::vector<ys::Mesh::Position> positions = {
+			{ -h, -h + 0.4f, 0.0f },
+			{ -h,  h + 0.4f, 0.0f },
+			{  h,  h + 0.4f, 0.0f },
+			{  h, -h + 0.4f, 0.0f },
+		};
+		std::vector<ys::Mesh::Normal> normals = { {0,0,-1}, {0,0,-1}, {0,0,-1}, {0,0,-1} };
+		std::vector<ys::Mesh::UV>     uvs     = { {0,1}, {0,0}, {1,0}, {1,1} };
+		std::vector<ys::Mesh::Tangent> tangents = {
+			{1,0,0,1}, {1,0,0,1}, {1,0,0,1}, {1,0,0,1},
+		};
+		std::vector<uint32_t> indices = { 0, 1, 2, 0, 2, 3 };
+
+		m_Panel = std::make_unique<ys::Mesh>();
+		m_Panel->SetName("panel");
+
+		const uint32_t count = static_cast<uint32_t>(positions.size());
+
+		if (FAILED(m_Panel->CreateStream(device, ys::VertexStream::Position,
+			positions.data(), sizeof(ys::Mesh::Position), count))) return E_FAIL;
+		if (FAILED(m_Panel->CreateStream(device, ys::VertexStream::Normal,
+			normals.data(), sizeof(ys::Mesh::Normal), count))) return E_FAIL;
+		if (FAILED(m_Panel->CreateStream(device, ys::VertexStream::UV,
+			uvs.data(), sizeof(ys::Mesh::UV), count))) return E_FAIL;
+		if (FAILED(m_Panel->CreateStream(device, ys::VertexStream::Tangent,
+			tangents.data(), sizeof(ys::Mesh::Tangent), count))) return E_FAIL;
+		if (FAILED(m_Panel->CreateIndices(device, indices.data(),
+			static_cast<uint32_t>(indices.size())))) return E_FAIL;
+
+		m_Panel->EnsureDefaultSubset();
+
+		// 알파가 서로 다르고 색이 명확히 구분돼야 순서를 눈으로 읽을 수 있다.
+		const float panelColors[kPanels][3] = {
+			{ 1.00f, 0.25f, 0.25f },   // 빨강
+			{ 0.25f, 1.00f, 0.35f },   // 초록
+			{ 0.30f, 0.45f, 1.00f },   // 파랑
+			{ 1.00f, 0.90f, 0.25f },   // 노랑
+		};
+		const char* panelNames[kPanels] = { "panel_r", "panel_g", "panel_b", "panel_y" };
+
+		for (int i = 0; i < kPanels; ++i)
+		{
+			m_PanelMaterial[i].name = panelNames[i];
+			m_PanelMaterial[i].diffuse = SrgbColor(panelColors[i][0], panelColors[i][1], panelColors[i][2]);
+			m_PanelMaterial[i].ambient = m_PanelMaterial[i].diffuse;
+			m_PanelMaterial[i].specular = SrgbColor(0.2f, 0.2f, 0.2f);
+			m_PanelMaterial[i].power = 16.0f;
+			m_PanelMaterial[i].alpha = 0.55f;
+		}
+	}
+
 	//------------------------------------------------------------------
 	// 카메라. 고정이다 — 골든 이미지가 성립하려면 움직이면 안 된다.
 	//------------------------------------------------------------------
@@ -329,7 +391,7 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 	};
 
 	m_FrameMaterials.clear();
-	m_FrameMaterials.reserve(kFloorStrips + 1);
+	m_FrameMaterials.reserve(kFloorStrips + 1 + kPanels);
 
 	auto& opaque = out.Items(ys::RenderLayer::Opaque);
 
@@ -420,6 +482,47 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 	sphere.material = &m_FrameMaterials.back();
 	XMStoreFloat4x4(&sphere.world, XMMatrixIdentity());
 	opaque.push_back(sphere);
+
+	//------------------------------------------------------------------
+	// 반투명 패널 (사다리 4번)
+	//
+	// 카메라에서 먼 것부터 z 를 크게 잡는다. RenderItem을 넣는 순서는
+	// 일부러 거리 순이 아니게 둔다 — 정렬을 끄면 순서가 틀리는 게
+	// 그대로 드러나야 한다.
+	//------------------------------------------------------------------
+	if (m_TransparentEnabled && m_Panel)
+	{
+		auto& transparent = out.Items(ys::RenderLayer::Transparent);
+
+		// z, x 를 짝지어 대각선으로 늘어놓는다. 겹치는 영역이 생겨야
+		// 블렌딩 순서가 눈에 보인다.
+		const float placement[kPanels][2] = {
+			{  1.2f, -1.1f },   // 가까움
+			{  3.4f, -0.4f },
+			{  5.6f,  0.3f },
+			{  7.8f,  1.0f },   // 멀다
+		};
+
+		// 순서를 섞어서 넣는다. 정렬이 있으면 결과가 같아야 하고,
+		// 없으면 달라야 한다.
+		const int insertOrder[kPanels] = { 2, 0, 3, 1 };
+
+		for (int k = 0; k < kPanels; ++k)
+		{
+			const int i = insertOrder[k];
+
+			m_FrameMaterials.push_back(m_PanelMaterial[i]);
+
+			ys::RenderItem panel;
+			panel.mesh = m_Panel.get();
+			panel.material = &m_FrameMaterials.back();
+			XMStoreFloat4x4(&panel.world,
+				XMMatrixTranslation(placement[i][1], 0.0f, placement[i][0]));
+
+			transparent.push_back(panel);
+		}
+	}
+
 }
 
 bool DemoScene::LoadAssetModel(Device& device, const std::wstring& assetRoot,
