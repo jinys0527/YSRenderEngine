@@ -49,8 +49,16 @@ namespace
 
 		// 에셋 케이스. 저장소 밖 에셋에 의존하므로 이 머신 전용이다 (C4).
 		// 에셋이 없으면 러너가 건너뛴다 — 절차적 케이스의 판정은 그대로 유지된다.
+
+		// 3번 : 노말맵. 같은 모델을 노말맵 off/on 으로 두 장 찍는다.
+		// 한 장만 있으면 "노말맵이 실제로 먹었나"를 알 수 없다.
+		{ "asset-dwarf-flat", [](ys::RenderPipeline&, DemoScene& scene)
+		                      { scene.SetAssetOnly(true); scene.SetNormalMapEnabled(false); },
+		                      3, /*requiresAsset*/ true },
+
 		{ "asset-dwarf", [](ys::RenderPipeline&, DemoScene& scene)
-		                 { scene.SetAssetOnly(true); }, 3, /*requiresAsset*/ true },
+		                 { scene.SetAssetOnly(true); scene.SetNormalMapEnabled(true); },
+		                 3, /*requiresAsset*/ true },
 	};
 
 	std::wstring GetExeDir()

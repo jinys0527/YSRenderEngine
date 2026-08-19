@@ -86,6 +86,13 @@ namespace ys
 
 		bool ReadFileBytes(const std::wstring& path, std::vector<uint8_t>& out);
 
+		// 디퓨즈 텍스처 이름에서 노말맵·스페큘러맵을 유도한다.
+		// .x 머티리얼에 참조가 없어 Assimp가 못 잡으므로 규칙으로 찾는다.
+		// 원본(Triworld Src/Render.cpp:765)도 같은 방식이다.
+		void ResolveDerivedMaps(const std::wstring& textureDir,
+		                        const std::wstring& diffuseStem,
+		                        Material& material);
+
 		bool LoadMeshBin(const std::wstring& path, LoadedModel& out,
 		                 std::vector<std::string>& outMaterialNames);
 

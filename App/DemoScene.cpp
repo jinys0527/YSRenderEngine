@@ -367,17 +367,24 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 
 		const auto& subsets = m_AssetModel.mesh->GetSubsets();
 
+		// 노말맵 on/off 를 프레임 서술 단계에서 가른다.
+		// 머티리얼 원본을 고치지 않는 이유는 BuildFrame이 const이기도 하고,
+		// 렌더러 입장에서 "노말맵이 없는 머티리얼"과 구분되지 않아야 하기 때문이다.
+		m_FrameMaterials.clear();
+		m_FrameMaterials.reserve(subsets.size());
+
 		for (uint32_t s = 0; s < static_cast<uint32_t>(subsets.size()); ++s)
 		{
+			if (s >= m_AssetModel.materials.size()) continue;
+
+			ys::Material material = m_AssetModel.materials[s];
+			if (!m_NormalMapEnabled) material.normalTexture = nullptr;
+			m_FrameMaterials.push_back(material);
+
 			ys::RenderItem item;
 			item.mesh = m_AssetModel.mesh.get();
 			item.subsetIndex = s;
-
-			item.material = (s < m_AssetModel.materials.size())
-				? &m_AssetModel.materials[s]
-				: nullptr;
-
-			if (!item.material) continue;
+			item.material = &m_FrameMaterials.back();
 
 			// 인스턴스가 있으면 그것을, 없으면 항등을 쓴다.
 			if (s < m_AssetModel.instances.size())

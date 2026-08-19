@@ -49,6 +49,9 @@ public:
 	// 에셋 모델만 보여주는 모드. 절차적 씬은 감춘다.
 	void SetAssetOnly(bool assetOnly) { m_AssetOnly = assetOnly; }
 
+	// 사다리 3번 검증용. 노말맵을 끄면 지오메트리 노말만 쓴다.
+	void SetNormalMapEnabled(bool enabled) { m_NormalMapEnabled = enabled; }
+
 private:
 	std::unique_ptr<ys::Mesh> m_Sphere;
 
@@ -70,6 +73,7 @@ private:
 
 	bool m_TexturesEnabled = true;
 	bool m_AssetOnly = false;
+	bool m_NormalMapEnabled = true;
 
 	// Triworld 에셋. 저장소 밖 경로라 없을 수 있다.
 	ys::AssetLoader m_AssetLoader;

@@ -297,7 +297,7 @@ namespace ys
 		result.height = actual.height;
 
 		Image golden;
-		if (!LoadPNG(goldenPath.c_str(), golden))
+		if (!LoadImageWIC(goldenPath.c_str(), golden))
 		{
 			// 기준 이미지가 없다. 지금 것을 기준으로 삼는다.
 			// 이 경우는 PASS가 아니라 CREATED다 — 검증한 게 아니다.

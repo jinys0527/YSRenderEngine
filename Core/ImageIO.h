@@ -36,5 +36,9 @@ namespace ys
 	};
 
 	bool SavePNG(const wchar_t* path, const Image& image);
-	bool LoadPNG(const wchar_t* path, Image& outImage);
+
+	// WIC가 읽을 수 있는 포맷 전부를 받는다 — PNG / BMP / JPG / TIFF 등.
+	// Triworld 에셋에 노말맵(.dds), 스페큘러맵(.BMP), 디퓨즈(.jpg)가 섞여 있어
+	// PNG 전용이 아니게 됐다. DDS는 WIC가 못 읽어서 Texture::LoadDDS 가 받는다.
+	bool LoadImageWIC(const wchar_t* path, Image& outImage);
 }

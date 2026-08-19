@@ -56,6 +56,19 @@ namespace
 		return (slash == std::wstring::npos) ? path : path.substr(slash + 1);
 	}
 
+	// 확장자를 뗀 파일명. "Armor.dds" -> "Armor"
+	std::wstring StemOf(const std::wstring& fileName)
+	{
+		const size_t dot = fileName.find_last_of(L'.');
+		return (dot == std::wstring::npos) ? fileName : fileName.substr(0, dot);
+	}
+
+	bool FileExists(const std::wstring& path)
+	{
+		const DWORD attr = GetFileAttributesW(path.c_str());
+		return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+	}
+
 	bool EndsWithNoCase(const std::wstring& s, const wchar_t* suffix)
 	{
 		const size_t n = wcslen(suffix);
@@ -145,6 +158,57 @@ namespace ys
 		ID3D11ShaderResourceView* srv = texture->GetSRV();
 		m_Textures.emplace(path, std::move(texture));
 		return srv;
+	}
+
+	void AssetLoader::ResolveDerivedMaps(const std::wstring& textureDir,
+	                                     const std::wstring& diffuseStem,
+	                                     Material& material)
+	{
+		// Triworld 가 하던 방식 그대로다 (Src/Render.cpp:765).
+		// 디퓨즈 텍스처 이름에서 확장자를 떼고 접미사를 붙여 찾는다.
+		//
+		//   Armor.dds  ->  Armor_bumpmap.dds  ->  BUMP_
+		//              ->  Armor_spec.BMP     ->  SPEC_
+		//
+		// .x 파일 머티리얼에는 노말맵 참조가 없어서 Assimp가 못 잡는다.
+		// 그래서 규칙으로 유도할 수밖에 없고, 원본도 같은 이유로 그렇게 했다.
+		//
+		// 모델마다 접미사 대소문자가 다르다 — Dwarf는 _bumpmap, JN-4는 _Bumpmap.
+		// 윈도우 파일시스템이 대소문자를 무시하므로 하나만 시도해도 되지만
+		// 확장자는 실제로 다를 수 있어 여러 개를 순서대로 본다.
+		static const wchar_t* kNormalSuffixes[] =
+		{
+			L"_bumpmap.dds",      // Triworld Dwarf / JN-4
+			L"_normal.png",
+			L"_n.png",            // Triworld Box / Terrain / Tree
+			L"_normal-map.jpg",   // Triworld Brick
+			L"_normal.tga",
+		};
+
+		static const wchar_t* kSpecularSuffixes[] =
+		{
+			L"_spec.BMP",         // Triworld Dwarf
+			L"_spec.png",
+			L"_s.png",
+		};
+
+		const auto tryLoad = [&](const wchar_t* const* suffixes, size_t count)
+			-> ID3D11ShaderResourceView*
+		{
+			for (size_t i = 0; i < count; ++i)
+			{
+				const std::wstring candidate = textureDir + L"\\" + diffuseStem + suffixes[i];
+				if (!FileExists(candidate)) continue;
+
+				// srgb = false. 노말맵과 스페큘러맵은 색이 아니라 데이터다.
+				// sRGB로 읽으면 값이 왜곡돼 노말 방향이 틀어진다.
+				return LoadTextureCached(candidate, false);
+			}
+			return nullptr;
+		};
+
+		material.normalTexture = tryLoad(kNormalSuffixes, _countof(kNormalSuffixes));
+		material.specularTexture = tryLoad(kSpecularSuffixes, _countof(kSpecularSuffixes));
 	}
 
 	bool AssetLoader::LoadMeshBin(const std::wstring& path, LoadedModel& out,
@@ -377,6 +441,21 @@ namespace ys
 				// 임포터가 남긴 경로는 파일명만 쓰고 Textures 폴더 기준으로 붙인다.
 				const std::wstring file = FileName(ToWide(albedo));
 				material.diffuseTexture = LoadTextureCached(textureDir + L"\\" + file, true);
+
+				// 노말맵·스페큘러맵을 명명 규칙으로 유도한다.
+				ResolveDerivedMaps(textureDir, StemOf(file), material);
+			}
+
+			// 임포터가 Normal 슬롯을 채워준 경우도 받는다 (glTF 등).
+			// 규칙 유도보다 이쪽이 우선이다.
+			const std::string normalPath = StringAt(
+				stringTable, header->stringTableBytes,
+				src.texPathOffset[static_cast<size_t>(fmt::TextureSlot::Normal)]);
+
+			if (!normalPath.empty())
+			{
+				const std::wstring file = FileName(ToWide(normalPath));
+				material.normalTexture = LoadTextureCached(textureDir + L"\\" + file, false);
 			}
 
 			out.materials.push_back(material);

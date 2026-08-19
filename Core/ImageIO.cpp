@@ -114,7 +114,7 @@ namespace ys
 		return true;
 	}
 
-	bool LoadPNG(const wchar_t* path, Image& outImage)
+	bool LoadImageWIC(const wchar_t* path, Image& outImage)
 	{
 		if (!path)
 		{

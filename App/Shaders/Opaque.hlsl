@@ -66,11 +66,16 @@ cbuffer cbPerMaterial : register(b3)
 	float  g_MtrlAlpha;
 	float  g_MtrlPower;
 	uint   g_HasTexture;
-	float  _pad1;
+	uint   g_HasNormalMap;
+	uint   g_HasSpecularMap;
+	float3 _pad1;
 };
 
-Texture2D    g_DiffuseTex : register(t0);
-SamplerState g_Sampler    : register(s0);
+// Triworld Common.h 의 슬롯 순서에 맞춘다 — TEX0_ / BUMP_ / SPEC_.
+Texture2D    g_DiffuseTex  : register(t0);
+Texture2D    g_NormalTex   : register(t1);
+Texture2D    g_SpecularTex : register(t2);
+SamplerState g_Sampler     : register(s0);
 
 //----------------------------------------------------------------------
 struct VSIn
@@ -78,6 +83,7 @@ struct VSIn
 	float3 pos : POSITION;
 	float3 nrm : NORMAL;
 	float2 uv  : TEXCOORD0;
+	float4 tan : TANGENT;    // w = handedness (+1 / -1)
 };
 
 struct VSOut
@@ -86,6 +92,8 @@ struct VSOut
 	float3 viewPos : TEXCOORD0;   // 뷰 공간 위치
 	float3 viewNrm : TEXCOORD1;   // 뷰 공간 노말
 	float2 uv      : TEXCOORD2;
+	float3 viewTan : TEXCOORD3;   // 뷰 공간 탄젠트
+	float3 viewBin : TEXCOORD4;   // 뷰 공간 바이노말
 };
 
 VSOut VSMain(VSIn i)
@@ -97,6 +105,15 @@ VSOut VSMain(VSIn i)
 
 	// 노말은 역전치로 변환한다. 비균등 스케일에서 틀어지지 않게.
 	o.viewNrm = mul(float4(i.nrm, 0.0f), g_WorldViewInvTrans).xyz;
+
+	// 탄젠트는 표면에 붙어 있는 방향 벡터라 노말과 달리 역전치가 아니라
+	// 그냥 WorldView 로 변환한다. (노말만 역전치가 필요한 이유는
+	// "표면에 수직"이라는 성질을 유지해야 하기 때문이다)
+	o.viewTan = mul(float4(i.tan.xyz, 0.0f), g_WorldView).xyz;
+
+	// 바이노말은 외적으로 만든다. 정점당 저장하지 않으면 대역폭이 줄고,
+	// handedness(w) 하나만 있으면 방향을 복원할 수 있다.
+	o.viewBin = cross(o.viewNrm, o.viewTan) * i.tan.w;
 
 	o.uv = i.uv;
 	return o;
@@ -152,9 +169,38 @@ float3 PointDiffuse(float3 N, float3 viewPos)
 	return intensity * g_PointLit.Diffuse.rgb * g_MtrlDiffuse.rgb / max(atten, 1e-5f);
 }
 
+//----------------------------------------------------------------------
+// 노말맵 적용
+//
+// 노말맵은 접선 공간(tangent space)에 저장돼 있다. 그걸 뷰 공간으로
+// 옮겨야 조명 계산과 같은 공간이 된다. 그 변환 행렬이 TBN 이다.
+//
+// 텍스처는 비sRGB로 읽는다 (AssetLoader 에서 srgb=false). 노말맵은 색이
+// 아니라 방향 데이터라, sRGB로 디코드하면 값이 왜곡돼 노말이 틀어진다.
+// 원본도 그래서 함수 이름이 TextureLoad_with_out_sRGB 였다.
+//----------------------------------------------------------------------
+float3 ApplyNormalMap(float2 uv, float3 N, float3 T, float3 B)
+{
+	// [0,1] 저장값을 [-1,1] 방향으로 되돌린다.
+	float3 tangentNormal = g_NormalTex.Sample(g_Sampler, uv).xyz * 2.0f - 1.0f;
+
+	// 보간 후에는 직교성이 깨져 있다. 그람-슈미트로 T를 N에 대해 정규화한다.
+	T = normalize(T - N * dot(N, T));
+	B = normalize(B);
+
+	const float3x3 TBN = float3x3(T, B, N);
+
+	return normalize(mul(tangentNormal, TBN));
+}
+
 float4 PSMain(VSOut i) : SV_TARGET
 {
 	float3 N = normalize(i.viewNrm);
+
+	if (g_HasNormalMap)
+	{
+		N = ApplyNormalMap(i.uv, N, i.viewTan, i.viewBin);
+	}
 
 	// 확산광 + 앰비언트를 머티리얼 파라미터까지 포함해 먼저 구하고,
 	// 거기에 텍스처를 곱한다. Triworld의 합성 순서와 같다.
@@ -172,5 +218,13 @@ float4 PSMain(VSOut i) : SV_TARGET
 
 	float3 specular = DirectionalSpecular(N, i.viewPos);
 
-	return float4(saturate(lit + specular + g_MtrlEmissive.rgb), g_MtrlAlpha);
+	if (g_HasSpecularMap)
+	{
+		// 스페큘러맵은 반사 강도를 조절한다. 원본도 SPEC_ 슬롯을 같은 용도로 썼다.
+		specular *= g_SpecularTex.Sample(g_Sampler, i.uv).rgb;
+	}
+
+	// 톤매핑이 CompositePass 에서 하이라이트를 눕히므로 여기서 자르지 않는다.
+	// saturate 를 하면 1을 넘는 값이 잘려서 톤매핑이 할 일이 없어진다.
+	return float4(max(lit + specular + g_MtrlEmissive.rgb, 0.0f), g_MtrlAlpha);
 }

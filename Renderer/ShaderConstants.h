@@ -78,7 +78,9 @@ namespace ys
 		float    alpha;
 		float    power;
 		uint32_t hasTexture;
-		float    _pad0;
+		uint32_t hasNormalMap;
+		uint32_t hasSpecularMap;
+		float    _pad0[3];
 	};
 
 	enum ConstantSlot : uint32_t

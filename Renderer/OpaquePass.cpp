@@ -38,6 +38,7 @@ namespace ys
 			{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
 			{ "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT, 1, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
 			{ "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,    2, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+			{ "TANGENT",  0, DXGI_FORMAT_R32G32B32A32_FLOAT, 3, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
 		};
 
 		hr = device.CreateInputLayout(layout, _countof(layout), m_VS.GetCode(),
@@ -138,12 +139,22 @@ namespace ys
 		cb.alpha = material.alpha;
 		cb.power = material.power;
 		cb.hasTexture = material.HasTexture() ? 1u : 0u;
-		cb._pad0 = 0.0f;
+		cb.hasNormalMap = material.HasNormalMap() ? 1u : 0u;
+		cb.hasSpecularMap = material.HasSpecularMap() ? 1u : 0u;
+		cb._pad0[0] = cb._pad0[1] = cb._pad0[2] = 0.0f;
 
 		dxdc->UpdateSubresource(m_CBPerMaterial.Get(), 0, nullptr, &cb, 0, 0);
 
-		ID3D11ShaderResourceView* srv = material.diffuseTexture;
-		dxdc->PSSetShaderResources(0, 1, &srv);
+		// 슬롯 순서는 Triworld Common.h 와 같다 — TEX0_ / BUMP_ / SPEC_.
+		// 없는 텍스처는 널을 물려 이전 머티리얼의 바인딩이 남지 않게 한다.
+		ID3D11ShaderResourceView* const srvs[] =
+		{
+			material.diffuseTexture,
+			material.normalTexture,
+			material.specularTexture,
+		};
+
+		dxdc->PSSetShaderResources(0, _countof(srvs), srvs);
 
 		// 샘플러는 머티리얼이 고른다. 캐시가 중복 바인딩을 걸러준다.
 		const size_t mode = static_cast<size_t>(material.samplerMode);

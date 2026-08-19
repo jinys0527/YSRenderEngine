@@ -89,7 +89,7 @@ namespace ys
 		// 원본(Triworld Src/Texture.cpp:48)과 같은 순서 —
 		// WIC로 먼저 시도하고 실패하면 DDS로 재시도한다.
 		Image image;
-		if (LoadPNG(path, image) && image.IsValid())
+		if (LoadImageWIC(path, image) && image.IsValid())
 		{
 			const HRESULT hr = Create(device, image.pixels.data(), image.width, image.height, srgb);
 			if (SUCCEEDED(hr))

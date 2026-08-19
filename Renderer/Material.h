@@ -33,7 +33,13 @@ namespace ys
 		float alpha = 1.0f;
 		float power = 16.0f;      // 거칠기(스페큘러 지수)
 
+		// Triworld Common.h 의 텍스처 슬롯에 대응한다 — TEX0_ / BUMP_ / SPEC_.
+		//
+		// 노말맵과 스페큘러맵은 **색이 아니라 데이터**라 sRGB로 읽으면 안 된다.
+		// 원본도 그래서 함수 이름이 TextureLoad_with_out_sRGB 였다.
 		ID3D11ShaderResourceView* diffuseTexture = nullptr;
+		ID3D11ShaderResourceView* normalTexture = nullptr;
+		ID3D11ShaderResourceView* specularTexture = nullptr;
 
 		// 샘플링 방식. Triworld의 SS_ 슬롯 상수에 대응한다.
 		// TextureMapping 사다리에서 확인하는 것이 이 부분이다.
@@ -42,5 +48,7 @@ namespace ys
 		std::string name;
 
 		bool HasTexture() const { return diffuseTexture != nullptr; }
+		bool HasNormalMap() const { return normalTexture != nullptr; }
+		bool HasSpecularMap() const { return specularTexture != nullptr; }
 	};
 }
