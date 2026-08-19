@@ -12,6 +12,7 @@
 #include "StateCache.h"
 #include "ResourceRegistry.h"
 
+#include "ShadowPass.h"
 #include "TonemapPass.h"
 #include "TransparentPass.h"
 #include "DemoScene.h"
@@ -125,6 +126,19 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	depthDesc.shaderReadable = false;
 	const ys::ResourceHandle sceneDepth = registry.Declare("SceneDepth", depthDesc);
 
+	// 그림자 맵. 화면 비례가 아니라 **절대 크기**로 선언한다 —
+	// 그림자 품질은 창 크기와 무관하고, 라이트가 덮는 월드 영역에 대한
+	// 텍셀 밀도로 정해진다. 1.4에서 둘 다 지원하게 둔 이유가 이것이다.
+	//
+	// 2048² 은 Triworld 의 값이다 (MRenderer 는 4096²). E3 비교 대상.
+	ys::ResourceDesc shadowDesc;
+	shadowDesc.kind = ys::ResourceKind::DepthStencil;
+	shadowDesc.width = 2048;
+	shadowDesc.height = 2048;
+	shadowDesc.needStencil = false;     // → R32_TYPELESS. Triworld와 같은 포맷
+	shadowDesc.shaderReadable = true;   // 조명 패스가 SRV로 읽는다
+	const ys::ResourceHandle shadowMap = registry.Declare("ShadowMap", shadowDesc);
+
 	const ys::ResourceHandle backbuffer = registry.DeclareBackbuffer("Backbuffer");
 
 	if (FAILED(registry.Realize(device, kWidth, kHeight)))
@@ -150,13 +164,15 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	//-------------------------------------------------------------
 	// 패스 구성
 	//-------------------------------------------------------------
+	auto shadowPass = std::make_unique<ys::ShadowPass>(shadowMap);
 	auto opaquePass = std::make_unique<ys::OpaquePass>(sceneColor, sceneDepth);
 	auto transparentPass = std::make_unique<ys::TransparentPass>(sceneColor, sceneDepth);
 	auto tonemapPass = std::make_unique<ys::TonemapPass>(sceneColor, backbuffer);
 
 	// 투명 패스는 불투명과 같은 셰이더를 쓴다. 원본도 투명 유닛이 같은
 	// Effect 를 썼다 — 다른 것은 정렬과 블렌드 상태뿐이다.
-	if (FAILED(opaquePass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
+	if (FAILED(shadowPass->Init(device, states, L"..\\..\\App\\Shaders\\Shadow.hlsl")) ||
+	    FAILED(opaquePass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
 	    FAILED(transparentPass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
 	    FAILED(tonemapPass->Init(device, states, L"..\\..\\App\\Shaders\\Tonemap.hlsl")))
 	{
@@ -164,11 +180,20 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 		return 0;
 	}
 
+	ys::ShadowPass* shadow = shadowPass.get();
 	ys::OpaquePass* opaque = opaquePass.get();
 	ys::TransparentPass* transparent = transparentPass.get();
 	ys::TonemapPass* tonemap = tonemapPass.get();
 
+	// 그림자 맵을 쓰는 패스에게 출처를 알려준다. 리소스 의존은 Setup 의
+	// Read 선언이 처리하고, 라이트 행렬은 이 포인터로 전달된다.
+	opaque->SetShadowSource(shadowMap, shadow);
+	transparent->SetShadowSource(shadowMap, shadow);
+
+	// 순서가 중요하다. 그림자 맵을 만든 뒤에 읽어야 한다 —
+	// Compile() 이 "쓴 적 없는 리소스를 읽는다"로 잡아준다.
 	ys::RenderPipeline pipeline;
+	pipeline.AddPass(std::move(shadowPass));
 	pipeline.AddPass(std::move(opaquePass));
 	pipeline.AddPass(std::move(transparentPass));
 	pipeline.AddPass(std::move(tonemapPass));
@@ -200,6 +225,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	// 프레임 서술은 매번 새로 만들지 않고 씬이 채워 넣는다.
 	ys::FrameData frameData;
 	scene.BuildFrame(frameData);
+	shadow->SetFrameData(&frameData);
 	opaque->SetFrameData(&frameData);
 	transparent->SetFrameData(&frameData);
 	tonemap->SetFrameData(&frameData);
@@ -222,7 +248,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	// 계측은 붙이지 않는다 — 검증 실행에 프로파일링 부하를 섞지 않는다.
 	if (golden.enabled)
 	{
-		const int failed = RunGoldenTests(device, pipeline, registry, scene, frameData, &states, golden);
+		const int failed = RunGoldenTests(device, pipeline, registry, scene, frameData, &states, golden, shadowMap);
 
 		states.Release();
 		registry.Release();

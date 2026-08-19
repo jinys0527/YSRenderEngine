@@ -55,6 +55,39 @@ public:
 	// 사다리 4번 검증용. 반투명 패널을 씬에 넣는다.
 	void SetTransparentEnabled(bool enabled) { m_TransparentEnabled = enabled; }
 
+	// 케이스 사이에 토글이 새지 않게 기본값으로 되돌린다.
+	//
+	// 골든 러너는 한 프로세스에서 케이스를 이어 돌린다. 케이스가 자기가
+	// 쓰는 토글만 설정하면, **새 토글이 추가될 때 기존 케이스가 조용히**
+	// **바뀐다** — 그림자를 넣자 사다리 1~4가 전부 그림자 켜진 상태로
+	// 돌게 되는 것이 실제로 그랬다. 매 케이스 앞에서 초기화한다.
+	void ResetToggles()
+	{
+		m_TexturesEnabled = true;
+		m_AssetOnly = false;
+		m_NormalMapEnabled = true;
+		m_TransparentEnabled = false;
+		m_ShadowEnabled = false;    // 사다리 1~5 골든이 그림자 없이 만들어졌다
+		m_PcfMode = 0;
+		m_ShadowBiasScale = 1.0f;
+		m_ShadowRadiusXY = 6.0f;
+		m_ShadowRadiusZ = 20.0f;
+	}
+
+	// 그림자 토글들 (사다리 6번).
+	void SetShadowEnabled(bool enabled) { m_ShadowEnabled = enabled; }
+
+	// 0 = 수동 비교, 1 = 하드웨어 PCF (E2). Triworld에 둘 다 있었다.
+	void SetPcfMode(uint32_t mode) { m_PcfMode = mode; }
+
+	// 머티리얼 바이어스에 곱하는 배율. E5의 세 케이스가 이걸 바꾼다 —
+	// 너무 작으면 아크네, 너무 크면 피터패닝이 눈에 보여야 한다.
+	void SetShadowBiasScale(float scale) { m_ShadowBiasScale = scale; }
+
+	// 그림자 맵이 덮는 월드 범위. 넓히면 텍셀 하나가 담당하는 월드 크기가
+	// 커지고, 그만큼 깊이 오차도 커진다 — 아크네가 나타나는 조건이다.
+	void SetShadowRadius(float xy, float z) { m_ShadowRadiusXY = xy; m_ShadowRadiusZ = z; }
+
 private:
 	std::unique_ptr<ys::Mesh> m_Sphere;
 
@@ -83,6 +116,11 @@ private:
 	bool m_AssetOnly = false;
 	bool m_NormalMapEnabled = true;
 	bool m_TransparentEnabled = false;
+	bool m_ShadowEnabled = true;
+	uint32_t m_PcfMode = 0;
+	float m_ShadowBiasScale = 1.0f;
+	float m_ShadowRadiusXY = 6.0f;
+	float m_ShadowRadiusZ = 20.0f;
 
 	// Triworld 에셋. 저장소 밖 경로라 없을 수 있다.
 	ys::AssetLoader m_AssetLoader;

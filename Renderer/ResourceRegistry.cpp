@@ -152,6 +152,48 @@ namespace ys
 		return S_OK;
 	}
 
+	HRESULT ResourceRegistry::Resize(ResourceHandle handle, uint32_t width, uint32_t height)
+	{
+		// 절대 크기로 선언한 리소스 하나를 다른 크기로 다시 만든다.
+		//
+		// 그림자 맵 해상도가 실제로 이런 성질의 값이다 — 옵션 메뉴에서 바꾸는
+		// 항목이고, 화면 크기와 무관하며, 바꾸면 텍스처를 다시 만들어야 한다.
+		// E3(2048 vs 4096 비교)와 E5(아크네 재현)가 둘 다 이걸 요구한다.
+		//
+		// 뷰 포인터가 바뀌어도 안전한 이유 : 파이프라인은 매 프레임
+		// GetSRV/GetRTV/GetDSV 로 다시 물어보고 BindReads 도 무조건 다시
+		// 바인딩한다. 캐시가 포인터를 들고 있는 곳은 스테이트 캐시뿐이고
+		// 거기에는 뷰가 들어가지 않는다.
+		if (!handle.IsValid() || handle.id >= m_Entries.size()) return E_INVALIDARG;
+		if (width == 0 || height == 0) return E_INVALIDARG;
+
+		Entry& entry = m_Entries[handle.id];
+
+		// 백버퍼는 스왑체인이 소유한다. 여기서 다시 만들 수 없다.
+		if (entry.external) return E_INVALIDARG;
+
+		if (entry.width == width && entry.height == height) return S_OK;
+
+		if (!m_Device || !m_Device->GetDevice()) return E_FAIL;
+
+		// 선언까지 같이 고친다. 이후 Realize 가 다시 돌아도 이 크기가 유지된다.
+		entry.desc.width = width;
+		entry.desc.height = height;
+		entry.width = width;
+		entry.height = height;
+
+		entry.srv.Reset();
+		entry.rtv.Reset();
+		entry.dsv.Reset();
+		entry.texture.Reset();
+
+		ID3D11Device* dev = m_Device->GetDevice();
+
+		return (entry.desc.kind == ResourceKind::DepthStencil)
+			? CreateDepth(dev, entry)
+			: CreateColor(dev, entry);
+	}
+
 	HRESULT ResourceRegistry::Realize(Device& device, uint32_t screenWidth, uint32_t screenHeight)
 	{
 		m_Device = &device;

@@ -34,6 +34,11 @@ namespace
 		// true면 에셋이 로드돼 있을 때만 실행한다 (C4).
 		// 절차적 케이스는 어느 머신에서든 돌지만 에셋 케이스는 그렇지 않다.
 		bool requiresAsset = false;
+
+		// 그림자 맵 해상도. 0이면 기본값(2048)을 쓴다.
+		// 해상도가 케이스의 축이 되는 이유는 설계 노트 10.5에 있다 —
+		// 텍셀의 월드 크기가 필요한 바이어스를 정하기 때문이다.
+		uint32_t shadowRes = 0;
 	};
 
 	// 계획서 4장의 Triworld parity 사다리가 그대로 케이스가 된다.
@@ -68,6 +73,114 @@ namespace
 		                    if (auto* p = pipeline.FindPass("Transparent"))
 		                        static_cast<ys::TransparentPass*>(p)->SetSortEnabled(true);
 		                }, 3 },
+
+		// 6번 : 그림자 매핑.
+		//
+		// 케이스를 여러 장으로 쪼개는 이유는 사다리 4번과 같다 — 그림자는
+		// **틀려도 그럴듯하게** 나온다. 한 장만 보면 바이어스가 맞는지,
+		// PCF가 실제로 먹는지 알 수 없다.
+		//
+		// off/on 대조로 "그림자가 실제로 그려졌는가"를 먼저 못 박는다.
+		{ "shadow-off", [](ys::RenderPipeline&, DemoScene& scene)
+		                {
+		                    scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                    scene.SetTransparentEnabled(false);
+		                    scene.SetShadowEnabled(false);
+		                }, 3 },
+
+		// E2 — 수동 비교 경로. Triworld SampleShadowProjTex 에 해당한다.
+		{ "shadow-pcf-manual", [](ys::RenderPipeline&, DemoScene& scene)
+		                       {
+		                           scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                           scene.SetTransparentEnabled(false);
+		                           scene.SetShadowEnabled(true);
+		                           scene.SetPcfMode(0);
+		                           scene.SetShadowBiasScale(1.0f);
+		                       }, 3 },
+
+		// E2 — 하드웨어 PCF. Triworld SampleShadowProjTex_HW_PCF_4x4.
+		// 같은 16탭인데 경계가 더 매끄러워야 한다 (비교 후 보간이므로).
+		{ "shadow-pcf-hw", [](ys::RenderPipeline&, DemoScene& scene)
+		                   {
+		                       scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                       scene.SetTransparentEnabled(false);
+		                       scene.SetShadowEnabled(true);
+		                       scene.SetPcfMode(1);
+		                       scene.SetShadowBiasScale(1.0f);
+		                   }, 3 },
+
+		// E5 — 바이어스 세 단계. 실패 모드를 **일부러 골든으로 남긴다.**
+		//
+		// 보통 골든은 "올바른 결과"만 담는데, 여기서는 틀린 결과도 담는다.
+		// 아크네와 피터패닝은 서로 반대 방향의 실패라, 둘 사이에 올바른 값이
+		// 있다는 것을 보여주는 것이 한 장의 정답보다 설명력이 크다.
+		// 나중에 바이어스 코드를 건드렸을 때 어느 방향으로 틀어졌는지도 잡힌다.
+		//
+		// **세 케이스 모두 해상도를 256²로 낮춘다.** 이게 이 사다리에서 제일
+		// 많이 배운 부분이다.
+		//
+		// 처음에는 2048² 그대로 두고 바이어스만 흔들었다. 그런데 바이어스를
+		// **0으로 내려도 아크네가 안 나왔다** — 반경 6에 2048²이면 텍셀
+		// 하나가 담당하는 월드 크기가 작아서 깊이 오차가 부동소수 수준이다.
+		//
+		// 다음으로 그림자 범위를 반경 60으로 넓혀 텍셀을 키워봤다. 이번에는
+		// 반대로 **그림자가 아예 사라졌다.** 바이어스는 정규화 깊이 단위인데
+		// 범위를 넓히면 near~far 폭도 같이 커져서, 같은 0.0016이 8월드유닛이
+		// 되어 버린다. 구가 바닥에서 1유닛 떠 있으니 전부 먹힌다.
+		//   (측정 : bias-ok / bias-high 가 shadow-off 와 픽셀 단위로 동일했다)
+		//
+		// 해상도를 내리는 것이 옳은 축이다 — 텍셀의 월드 크기는 커지는데
+		// 깊이 범위는 그대로라, 바이어스 값의 의미가 보존된다.
+		//
+		// 결론 : **바이어스는 텍셀의 월드 크기에 딸린 값이고, 깊이 범위에
+		// 대해 정규화된 단위로 두면 두 축이 엉킨다.** Triworld가 g_DepthBias를
+		// NumPad로 손으로 맞춰야 했던 이유가 이것이다.
+		{ "shadow-bias-low", [](ys::RenderPipeline&, DemoScene& scene)
+		                     {
+		                         scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                         scene.SetTransparentEnabled(false);
+		                         scene.SetShadowEnabled(true);
+		                         scene.SetPcfMode(1);
+		                         scene.SetShadowBiasScale(0.0f);    // 아크네
+		                     }, 3, false, 256 },
+
+		{ "shadow-bias-ok", [](ys::RenderPipeline&, DemoScene& scene)
+		                    {
+		                        scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                        scene.SetTransparentEnabled(false);
+		                        scene.SetShadowEnabled(true);
+		                        scene.SetPcfMode(1);
+		                        scene.SetShadowBiasScale(1.0f);    // 적정
+		                    }, 3, false, 256 },
+
+		{ "shadow-bias-high", [](ys::RenderPipeline&, DemoScene& scene)
+		                      {
+		                          scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                          scene.SetTransparentEnabled(false);
+		                          scene.SetShadowEnabled(true);
+		                          scene.SetPcfMode(1);
+		                          scene.SetShadowBiasScale(8.0f);    // 피터패닝
+		                      }, 3, false, 256 },
+
+		// E3 — 해상도 비교. Triworld 2048² vs MRenderer 4096².
+		//
+		// 같은 씬·같은 바이어스로 해상도만 바꾼다. 그림자 경계의 계단이
+		// 얼마나 줄어드는지가 4배 메모리(16MB → 64MB)의 대가다.
+		{ "shadow-res-2048", [](ys::RenderPipeline&, DemoScene& scene)
+		                     {
+		                         scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                         scene.SetTransparentEnabled(false);
+		                         scene.SetShadowEnabled(true);
+		                         scene.SetPcfMode(1);
+		                     }, 3, false, 2048 },
+
+		{ "shadow-res-4096", [](ys::RenderPipeline&, DemoScene& scene)
+		                     {
+		                         scene.SetTexturesEnabled(true); scene.SetAssetOnly(false);
+		                         scene.SetTransparentEnabled(false);
+		                         scene.SetShadowEnabled(true);
+		                         scene.SetPcfMode(1);
+		                     }, 3, false, 4096 },
 
 		// 에셋 케이스. 저장소 밖 에셋에 의존하므로 이 머신 전용이다 (C4).
 		// 에셋이 없으면 러너가 건너뛴다 — 절차적 케이스의 판정은 그대로 유지된다.
@@ -170,7 +283,8 @@ int RunGoldenTests(Device& device,
                    DemoScene& scene,
                    ys::FrameData& frameData,
                    const ys::StateCache* states,
-                   const GoldenOptions& options)
+                   const GoldenOptions& options,
+                   ys::ResourceHandle shadowMap)
 {
 	const std::wstring exeDir = GetExeDir();
 
@@ -205,6 +319,22 @@ int RunGoldenTests(Device& device,
 			skipped.message = "에셋이 없어 건너뜀 : " + scene.AssetError();
 			results.push_back(skipped);
 			continue;
+		}
+
+		// 케이스는 자기가 쓰는 토글만 설정한다. 그러면 새 토글이 추가될 때
+		// 기존 케이스가 조용히 바뀌므로, 매번 기본값에서 시작한다.
+		scene.ResetToggles();
+
+		// 그림자 맵 해상도도 케이스의 축이다 (E3/E5). 기본값은 2048.
+		if (shadowMap.IsValid())
+		{
+			const uint32_t res = testCase.shadowRes ? testCase.shadowRes : 2048u;
+			registry.Resize(shadowMap, res, res);
+		}
+
+		if (auto* p = pipeline.FindPass("Transparent"))
+		{
+			static_cast<ys::TransparentPass*>(p)->SetSortEnabled(true);
 		}
 
 		if (testCase.configure)

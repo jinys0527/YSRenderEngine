@@ -27,6 +27,10 @@ namespace ys
 
 		// 선언된 것들을 실제로 생성한다. 화면 크기가 바뀌면 다시 부른다.
 		HRESULT Realize(Device& device, uint32_t screenWidth, uint32_t screenHeight);
+
+		// 절대 크기로 선언한 리소스 하나만 다시 만든다 (그림자 맵 해상도 변경).
+		// 백버퍼에는 쓸 수 없다 — 스왑체인이 소유하기 때문이다.
+		HRESULT Resize(ResourceHandle handle, uint32_t width, uint32_t height);
 		void    Release();
 
 		ID3D11RenderTargetView*   GetRTV(ResourceHandle handle) const;

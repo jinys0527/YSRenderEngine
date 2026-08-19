@@ -216,6 +216,42 @@ namespace ys
 		return d;
 	}
 
+	D3D11_SAMPLER_DESC StateCache::SamplerShadowPoint()
+	{
+		// 수동 비교 경로용. 깊이값을 **그대로** 읽어야 하므로 선형 보간을
+		// 걸면 안 된다 — 두 깊이의 평균은 아무 의미 없는 깊이다.
+		// (그림자 경계에서 없는 표면의 깊이가 만들어져 아티팩트가 된다.
+		//  하드웨어 PCF가 이기는 이유가 정확히 이것이다 — 그쪽은 비교를
+		//  먼저 하고 그 결과(0/1)를 보간하므로 평균이 의미를 가진다.)
+		D3D11_SAMPLER_DESC d = SamplerLinearClamp();
+		d.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
+		return d;
+	}
+
+	D3D11_SAMPLER_DESC StateCache::SamplerShadowCompare()
+	{
+		// 하드웨어 PCF용 비교 샘플러 (HLSL SamplerComparisonState).
+		// COMPARISON 필터는 "샘플 후 보간"이 아니라 "비교 후 보간"이라,
+		// 한 번의 SampleCmpLevelZero가 2x2 비교 결과의 이중선형 평균을 준다.
+		//
+		// 경계 밖은 1.0(그림자 없음)이 되게 BORDER + 흰색으로 둔다.
+		// CLAMP로 두면 맵 가장자리 깊이가 밖으로 무한히 늘어나 지평선까지
+		// 그림자가 끌린다.
+		D3D11_SAMPLER_DESC d{};
+		d.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+		d.AddressU = D3D11_TEXTURE_ADDRESS_BORDER;
+		d.AddressV = D3D11_TEXTURE_ADDRESS_BORDER;
+		d.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+		d.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+		d.BorderColor[0] = 1.0f;
+		d.BorderColor[1] = 1.0f;
+		d.BorderColor[2] = 1.0f;
+		d.BorderColor[3] = 1.0f;
+		d.MinLOD = 0.0f;
+		d.MaxLOD = D3D11_FLOAT32_MAX;
+		return d;
+	}
+
 	D3D11_RASTERIZER_DESC StateCache::RasterSolidBackCull()
 	{
 		D3D11_RASTERIZER_DESC d{};

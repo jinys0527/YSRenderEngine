@@ -14,6 +14,8 @@
 
 #include <string>
 
+#include "RenderResource.h"
+
 class Device;
 class DemoScene;
 
@@ -43,10 +45,13 @@ struct GoldenOptions
 GoldenOptions ParseGoldenOptions();
 
 // 케이스를 모두 돌리고 종료 코드를 돌려준다. 0 = 전부 통과.
+//
+// shadowMap 은 케이스마다 해상도를 바꿀 수 있어야 해서 받는다 (E3/E5).
 int RunGoldenTests(Device& device,
                    ys::RenderPipeline& pipeline,
                    ys::ResourceRegistry& registry,
                    DemoScene& scene,
                    ys::FrameData& frameData,
                    const ys::StateCache* states,
-                   const GoldenOptions& options);
+                   const GoldenOptions& options,
+                   ys::ResourceHandle shadowMap);

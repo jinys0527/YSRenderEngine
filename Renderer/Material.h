@@ -41,6 +41,16 @@ namespace ys
 		ID3D11ShaderResourceView* normalTexture = nullptr;
 		ID3D11ShaderResourceView* specularTexture = nullptr;
 
+		// 그림자 깊이 바이어스 (E4 — 오브젝트마다 다른 값).
+		//
+		// Triworld는 g_DepthBias 전역 하나였고 NumPad +/- 로 실행 중 조절했다.
+		// 전역 하나면 어떤 면에서는 아크네가 남고 다른 면에서는 피터패닝이
+		// 생기는 절충을 강요한다 — 필요한 바이어스가 면의 기울기와 스케일에
+		// 따라 다르기 때문이다. 그래서 머티리얼로 내렸다 (설계 노트 10.4).
+		//
+		// 기본값은 원본 전역의 실측값이다 (Triworld/Src/Render.cpp:132).
+		float depthBias = 0.000032f;
+
 		// 샘플링 방식. Triworld의 SS_ 슬롯 상수에 대응한다.
 		// TextureMapping 사다리에서 확인하는 것이 이 부분이다.
 		SamplerMode samplerMode = SamplerMode::Anisotropic;

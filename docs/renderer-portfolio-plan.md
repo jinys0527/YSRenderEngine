@@ -459,8 +459,11 @@ GPU          (모델명) / 드라이버 (버전)
 
 - [ ] **프러스텀 컬링** — 드로우콜 수 + 프레임 타임
 - [ ] **드로우콜 배칭 or 인스턴싱** — 드로우콜 수 + 프레임 타임
-- [ ] **상수 버퍼 업데이트 전략** — per-frame / per-object / per-material 분리, `Map(DISCARD)` vs `UpdateSubresource` 선택 근거
-- [ ] **스테이트 오브젝트 캐싱** — 블렌드·래스터라이저·뎁스스텐실 재사용, 중복 바인딩 제거
+- [~] **상수 버퍼 업데이트 전략** — per-frame / per-object / per-material 분리는 **구현 완료**
+      (b0~b4, 설계 노트 2.5). `Map(DISCARD)` vs `UpdateSubresource` 비교와 **전/후 측정은 미완**
+- [~] **스테이트 오브젝트 캐싱** — **구현 완료** (`StateCache`, 설계 노트 3장).
+      현재 수치 : 생성 12 / 재사용 11, 바인드 1,140 중 **592 건너뜀 (52%)**.
+      **전/후 프레임 타임 측정은 미완** — 캐시를 끄는 경로를 만들어야 비교가 된다
 - [ ] **패스 순서·렌더타겟 전환 횟수** — 프로파일러가 알려주는 대로
 
 각 항목마다 골든 이미지 회귀 테스트를 통과해야 한다.
@@ -499,15 +502,37 @@ GPU          (모델명) / 드라이버 (버전)
 
 이미 있는 것 : `Device`, `Shader`, 삼각형 렌더링
 
-- [ ] **패스 추상화** — 패스가 리소스 의존성을 선언하는 구조 (렌더 그래프까지 안 가도 됨)
-- [ ] 0단계에서 만든 **프로파일러를 내 렌더러에 연결** — 패스 추상화와 같이 설계해야 패스별 계측이 공짜가 된다
-- [ ] **골든 이미지 하네스 뼈대** — 6.3. A를 만드는 동안 도구로 쓴다
+- [x] **패스 추상화** — `RenderPass` / `PassBuilder` / `RenderPipeline::Compile`.
+      설계 근거는 [design-notes.md](design-notes.md) 1장
+- [x] 0단계에서 만든 **프로파일러를 내 렌더러에 연결** — `pipeline.SetProfiler()` 한 줄
+- [x] **골든 이미지 하네스 뼈대** — 6.3. `App.exe --golden [--warp] [--update]`
+- [x] 핸들 기반 `ResourceRegistry` + 화면 비례 크기 + 절대 크기 리사이즈
 
 ### 2단계 — 결과물 A
 
-- [ ] 4장 사다리 1~7 순서대로
-- [ ] 각 단계마다 골든 이미지 등록 + 원본 대비 차이 목록
+**진행 상황 (2026-08-19) — 골든 14 케이스 PASS / 0 FAIL**
+
+| 사다리 | 상태 | 골든 케이스 | 비교 문서 |
+| --- | --- | --- | --- |
+| 1 Lighting | **완료** | `lighting` | — |
+| 2 TextureMapping | **완료** | `texturemapping` | — |
+| 3 노말맵 (TBN) | **완료** | `asset-dwarf-flat` / `asset-dwarf` | [normalmap](comparisons/normalmap/) |
+| 4 AlphaBlend | **완료** | `alphablend-unsorted` / `alphablend` | [alphablend](comparisons/alphablend/) |
+| 5 Fog | 미착수 | — | — |
+| 6 ShadowMapping_PCF | **완료** | `shadow-off` / `shadow-pcf-manual` / `shadow-pcf-hw` / `shadow-bias-low` / `shadow-bias-ok` / `shadow-bias-high` / `shadow-res-2048` / `shadow-res-4096` | [shadow](comparisons/shadow/) |
+| 7 PBR | 미착수 (B4 — 전용 패스) | — | — |
+
+사다리 순서를 그대로 따르지 않았다. 6번을 5번보다 먼저 한 이유는 **조명 계산 공간**
+때문이다 — 그림자가 월드 공간을 요구해서 조명식을 옮겨야 했고, 그건 뒤로 미룰수록
+갱신할 골든이 늘어난다. (실제로는 전환 후에도 골든이 안 바뀌었다. 설계 노트 10.1)
+
+사다리 외에 같이 들어간 것
+
+- [x] 톤매핑 + 감마 인코딩 (`TonemapPass`) — [gamma-tonemap](comparisons/gamma-tonemap/)
+- [x] 에셋 파이프라인 — Triworld Dwarf 로딩 (설계 노트 8장)
+- [x] 각 단계마다 골든 이미지 등록 + 원본 대비 차이 목록 — 비교 문서마다 "의도된 차이 목록"
 - [ ] 디버그 뷰 토글 (노멀 / 깊이 / 셰도우 맵 / 라이트)
+- [ ] 사다리 5번(Fog), 7번(PBR)
 - **여기까지가 최소 완성.** 이 시점에 포폴로 쓸 수 있다
 
 ### 3단계 — 결과물 B

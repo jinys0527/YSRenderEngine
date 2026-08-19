@@ -68,6 +68,38 @@ namespace ys
 		bool                specularOn = true;
 	};
 
+	// 그림자 맵이 덮을 영역. 씬이 정한다.
+	//
+	// **여기가 설계 노트 2.2의 시험대다.** 원본 둘 다 그림자 영역을
+	// "플레이어/영웅 위치"로 정했다.
+	//
+	//   Triworld  : focusW = g_pHero->GetPos()
+	//   MRenderer : playerpos = frame.playerPosition   ← FrameData에 들어 있다
+	//
+	// MRenderer 쪽이 정확히 내가 2.2에서 지적한 누수다 — 렌더러가 "플레이어"를
+	// 안다. 그래서 같은 정보를 **렌더러가 해석할 수 있는 말로 번역해서** 받는다.
+	// 렌더러 입장에서 필요한 것은 "어디를 중심으로 얼마만큼 덮을까"뿐이고,
+	// 그 중심이 플레이어인지 카메라인지 보스인지는 렌더러가 알 이유가 없다.
+	//
+	// 이것이 2.2에서 예고한 "번역 코드가 App 쪽에 생긴다"는 비용이다.
+	// 실제로 App이 focus를 채우는 한 줄이 늘었고, 그 대가로 렌더러는
+	// 게임 개념을 모르는 상태를 유지한다.
+	struct ShadowSettings
+	{
+		bool              enabled = true;
+
+		DirectX::XMFLOAT3 focus{ 0.0f, 0.0f, 0.0f };
+
+		// focus를 중심으로 덮을 반경. 라이트 공간에서 잰다.
+		// Triworld는 r=10 / rz=40 이었다 (횡으로 좁고 깊이로 길게 —
+		// 직교 투영의 near/far 는 넉넉해야 캐스터가 잘리지 않는다).
+		float             radiusXY = 10.0f;
+		float             radiusZ = 40.0f;
+
+		// 0 = 수동 비교, 1 = 하드웨어 PCF (E2). Triworld에 둘 다 있었다.
+		uint32_t          pcfMode = 0;
+	};
+
 	enum class RenderLayer : uint32_t
 	{
 		Opaque = 0,
@@ -88,6 +120,7 @@ namespace ys
 	struct FrameData
 	{
 		CameraData              camera;
+		ShadowSettings          shadow;
 		std::vector<LightData>  lights;
 		DirectX::XMFLOAT4       globalAmbient{ 0.1f, 0.1f, 0.1f, 1.0f };
 

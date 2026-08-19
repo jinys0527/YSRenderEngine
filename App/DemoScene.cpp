@@ -251,6 +251,7 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 	m_SphereMaterial.power = 32.0f;
 	m_SphereMaterial.diffuseTexture = m_Grid.GetSRV();
 	m_SphereMaterial.samplerMode = ys::SamplerMode::Linear;
+	m_SphereMaterial.depthBias = 0.0004f;   // E4 — 바닥보다 작다
 
 	// 세 줄이 텍스처만 같고 샘플러가 다르다. 왼쪽부터 Point / Linear / Aniso.
 	const ys::SamplerMode modes[kFloorStrips] =
@@ -271,6 +272,17 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 		m_FloorMaterial[i].power = 8.0f;
 		m_FloorMaterial[i].diffuseTexture = m_Checker.GetSRV();
 		m_FloorMaterial[i].samplerMode = modes[i];
+
+		// E4 — 바닥은 구보다 큰 바이어스가 필요하다.
+		//
+		// 이유는 기울기다. 빛이 비스듬히 닿는 넓은 평면은 한 텍셀 안에서
+		// 깊이가 많이 변한다. 그 텍셀 하나의 깊이값으로 텍셀 전체를 판정하니
+		// 오차가 그만큼 커지고, 그걸 덮으려면 바이어스도 커야 한다.
+		// 구는 표면이 짧게 끊어져 같은 문제가 약하다.
+		//
+		// 전역 하나로는 이 차이를 표현할 수 없다 — 바닥에 맞추면 구가
+		// 피터패닝하고, 구에 맞추면 바닥에 아크네가 남는다.
+		m_FloorMaterial[i].depthBias = 0.0016f;
 	}
 
 
@@ -380,13 +392,33 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 	point.specularOn = false;
 	out.lights.push_back(point);
 
+	//------------------------------------------------------------------
+	// 그림자 영역 — 설계 노트 2.2의 "번역"이 실제로 일어나는 자리
+	//
+	// 원본 둘은 여기서 플레이어/영웅 위치를 직접 썼다. 렌더러는 그런 게
+	// 있는지 몰라야 하므로, App이 "무엇을 중심으로 볼지"를 정해서
+	// 렌더러가 아는 말(focus + 반경)로 바꿔 넣는다.
+	//
+	// 이 씬에서 그림자를 던지는 것은 구 하나다. 4QEngine에 붙일 때는 이
+	// 세 줄이 playerPosition 을 읽는 코드로 바뀌고, **렌더러는 안 바뀐다.**
+	// 그게 이 경계를 지킨 대가로 얻는 것이다.
+	//------------------------------------------------------------------
+	out.shadow.enabled = m_ShadowEnabled;
+	out.shadow.focus = { 0.0f, 0.0f, 0.0f };   // 구의 위치
+	out.shadow.radiusXY = m_ShadowRadiusXY;    // 바닥에 그림자가 떨어질 범위
+	out.shadow.radiusZ = m_ShadowRadiusZ;      // 캐스터가 잘리지 않게 넉넉히
+	out.shadow.pcfMode = m_PcfMode;
+
 	// 텍스처 on/off를 프레임 서술 단계에서 가른다.
 	// 머티리얼을 직접 고치지 않는 이유는 BuildFrame이 const이기도 하지만,
 	// 렌더러 입장에서 "텍스처가 없는 머티리얼"과 구분되지 않아야 하기 때문이다.
+	//
+	// 바이어스 배율도 같이 먹인다 (E5의 세 케이스가 이걸 흔든다).
 	const auto withTexture = [this](const ys::Material& src) -> ys::Material
 	{
 		ys::Material m = src;
 		if (!m_TexturesEnabled) m.diffuseTexture = nullptr;
+		m.depthBias = src.depthBias * m_ShadowBiasScale;
 		return m;
 	};
 

@@ -21,6 +21,8 @@ class Device;
 
 namespace ys
 {
+	class ShadowPass;
+
 	class OpaquePass : public RenderPass
 	{
 	public:
@@ -35,6 +37,17 @@ namespace ys
 
 		void Setup(PassBuilder& builder) override;
 		void Execute(const PassContext& ctx) override;
+
+		// 그림자 맵을 읽는다. ShadowPass 가 라이트 행렬을 계산하므로 그 결과도
+		// 같이 받아야 한다. 리소스 의존(Read 선언)과 값 의존(행렬)이 짝이다.
+		//
+		// 핸들이 무효면 그림자 없이 돈다 — 사다리 1~5 골든 케이스가 그림자
+		// 패스 없이도 그대로 돌아야 하기 때문이다.
+		void SetShadowSource(ResourceHandle shadowMap, const ShadowPass* pass)
+		{
+			m_ShadowMap = shadowMap;
+			m_ShadowPass = pass;
+		}
 
 		// 매 프레임 App이 채워 넣는다.
 		void SetFrameData(const FrameData* frame) { m_Frame = frame; }
@@ -75,9 +88,15 @@ namespace ys
 		void UploadPerFrame(ID3D11DeviceContext* dxdc);
 		void UploadLights(ID3D11DeviceContext* dxdc);
 		void UploadMaterial(ID3D11DeviceContext* dxdc, const Material& material);
+		void UploadShadow(const PassContext& ctx);
 
 		ResourceHandle m_Color;
 		ResourceHandle m_Depth;
+		ResourceHandle m_ShadowMap;
+
+		const ShadowPass* m_ShadowPass = nullptr;
+		ID3D11SamplerState* m_ShadowPointSampler = nullptr;
+		ID3D11SamplerState* m_ShadowCompareSampler = nullptr;
 
 		const FrameData* m_Frame = nullptr;
 
@@ -99,6 +118,7 @@ namespace ys
 		ComPtr<ID3D11Buffer> m_CBPerObject;
 		ComPtr<ID3D11Buffer> m_CBLights;
 		ComPtr<ID3D11Buffer> m_CBPerMaterial;
+		ComPtr<ID3D11Buffer> m_CBShadow;
 
 		// 같은 머티리얼이 연속으로 오면 다시 올리지 않는다.
 		// (계획서 8장 "중복 바인딩 제거"의 가장 싼 형태)

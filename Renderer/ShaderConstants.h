@@ -33,18 +33,18 @@ namespace ys
 	struct cbPerObject
 	{
 		DirectX::XMFLOAT4X4 world;
-		DirectX::XMFLOAT4X4 worldView;
 		DirectX::XMFLOAT4X4 worldViewProj;
 
 		// 비균등 스케일에서 노말을 올바르게 변환하려면 역전치가 필요하다.
-		DirectX::XMFLOAT4X4 worldViewInvTrans;
+		// 조명을 월드 공간에서 하므로 뷰가 아니라 월드 기준이다 (E1-c).
+		DirectX::XMFLOAT4X4 worldInvTrans;
 	};
 
 	// Triworld LIGHT 구조와 같은 의미. 조명식을 유지하기 위해서다.
 	struct cbLight
 	{
-		DirectX::XMFLOAT4 direction;    // 뷰 공간. w는 사용 안 함
-		DirectX::XMFLOAT4 position;     // 뷰 공간
+		DirectX::XMFLOAT4 direction;    // 월드 공간 (E1-c). w는 사용 안 함
+		DirectX::XMFLOAT4 position;     // 월드 공간 (E1-c)
 		DirectX::XMFLOAT4 diffuse;
 		DirectX::XMFLOAT4 ambient;
 		DirectX::XMFLOAT4 specular;
@@ -79,8 +79,26 @@ namespace ys
 		float    power;
 		uint32_t hasTexture;
 		uint32_t hasNormalMap;
+
 		uint32_t hasSpecularMap;
-		float    _pad0[3];
+
+		// 그림자 깊이 바이어스. 원본은 전역값 하나였다 (Triworld g_DepthBias).
+		// 여기서는 머티리얼마다 따로 둔다 (E4) — 근거는 설계 노트 10.4.
+		float    depthBias;
+
+		float    _pad0[2];
+	};
+
+	// 그림자. 프레임당 1회. ShadowPass가 계산해서 채운다.
+	struct cbShadow
+	{
+		// 월드 좌표 → 그림자 맵 UV + 비교용 깊이.
+		// lightView * lightProj * (NDC→UV 보정) 을 CPU에서 미리 합쳐 올린다.
+		DirectX::XMFLOAT4X4 lightViewProjTex;
+
+		DirectX::XMFLOAT2   texSize;      // PCF 탭 간격 계산용
+		uint32_t            pcfMode;      // 0 = 수동 비교, 1 = 하드웨어 PCF (E2)
+		uint32_t            enabled;      // 0이면 셰이더가 그림자를 건너뛴다
 	};
 
 	enum ConstantSlot : uint32_t
@@ -89,5 +107,27 @@ namespace ys
 		CB_PerObject = 1,
 		CB_Lights = 2,
 		CB_PerMaterial = 3,
+		CB_Shadow = 4,
+	};
+
+	// 픽셀 셰이더 텍스처 슬롯.
+	//   t0~t2는 머티리얼이 쓴다 (Triworld TEX0_ / BUMP_ / SPEC_ 순서).
+	//   그림자 맵은 머티리얼이 아니라 패스가 물리므로 그 뒤에 둔다.
+	// 원본은 t10(Triworld) / t2(MRenderer)였다. 슬롯 번호를 원본과 맞출
+	// 이유는 없다 — 셰이더도 같이 옮기기 때문이다.
+	enum TextureSlot : uint32_t
+	{
+		TEX_Diffuse = 0,
+		TEX_Normal = 1,
+		TEX_Specular = 2,
+		TEX_ShadowMap = 3,
+	};
+
+	// 샘플러 슬롯. s0는 머티리얼이 고른다 (Point/Linear/Aniso).
+	enum SamplerSlot : uint32_t
+	{
+		SMP_Material = 0,
+		SMP_ShadowClamp = 1,      // 수동 비교용 일반 샘플러
+		SMP_ShadowCompare = 2,    // SampleCmpLevelZero 용 비교 샘플러
 	};
 }

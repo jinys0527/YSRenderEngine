@@ -56,6 +56,10 @@ namespace ys
 		static D3D11_SAMPLER_DESC SamplerPointWrap();
 		static D3D11_SAMPLER_DESC SamplerLinearClamp();
 
+		// 그림자용. 수동 비교 경로와 하드웨어 PCF 경로가 서로 다른 샘플러를 쓴다.
+		static D3D11_SAMPLER_DESC SamplerShadowPoint();
+		static D3D11_SAMPLER_DESC SamplerShadowCompare();
+
 		static D3D11_RASTERIZER_DESC RasterSolidBackCull();
 		static D3D11_RASTERIZER_DESC RasterWireframe();
 
