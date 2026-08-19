@@ -81,6 +81,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="DemoPasses.cpp" />
+    <ClCompile Include="DemoScene.cpp" />
     <ClCompile Include="GoldenRunner.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
@@ -90,6 +91,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="DemoPasses.h" />
+    <ClInclude Include="DemoScene.h" />
     <ClInclude Include="GoldenRunner.h" />
   </ItemGroup>
   <ItemGroup>

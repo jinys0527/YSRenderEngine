@@ -12,6 +12,8 @@
 #include "ResourceRegistry.h"
 
 #include "DemoPasses.h"
+#include "DemoScene.h"
+#include "OpaquePass.h"
 #include "GoldenRunner.h"
 
 #include <memory>
@@ -129,20 +131,38 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	}
 
 	//-------------------------------------------------------------
+	// 씬
+	//-------------------------------------------------------------
+	DemoScene scene;
+	if (FAILED(scene.Init(device, kWidth, kHeight)))
+	{
+		MessageBoxW(hwnd, L"씬 초기화 실패", L"YSRenderEngine", MB_OK | MB_ICONERROR);
+		return 0;
+	}
+
+	//-------------------------------------------------------------
 	// 패스 구성
 	//-------------------------------------------------------------
-	auto trianglePass = std::make_unique<TrianglePass>(sceneColor, sceneDepth);
-	auto blitPass     = std::make_unique<BlitPass>(sceneColor, backbuffer);
+	auto opaquePass = std::make_unique<ys::OpaquePass>(sceneColor, sceneDepth);
+	auto blitPass   = std::make_unique<BlitPass>(sceneColor, backbuffer);
 
-	if (FAILED(trianglePass->Init(device)) || FAILED(blitPass->Init(device)))
+	if (FAILED(opaquePass->Init(device, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
+	    FAILED(blitPass->Init(device)))
 	{
 		MessageBoxW(hwnd, L"셰이더 로드 실패", L"YSRenderEngine", MB_OK | MB_ICONERROR);
 		return 0;
 	}
 
+	ys::OpaquePass* opaque = opaquePass.get();
+
 	ys::RenderPipeline pipeline;
-	pipeline.AddPass(std::move(trianglePass));
+	pipeline.AddPass(std::move(opaquePass));
 	pipeline.AddPass(std::move(blitPass));
+
+	// 프레임 서술은 매번 새로 만들지 않고 씬이 채워 넣는다.
+	ys::FrameData frameData;
+	scene.BuildFrame(frameData);
+	opaque->SetFrameData(&frameData);
 
 	// 의존성 검증. 쓰지 않은 리소스를 읽거나, 같은 리소스를 읽으면서
 	// 동시에 쓰면 여기서 걸린다.

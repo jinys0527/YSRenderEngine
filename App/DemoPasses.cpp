@@ -2,61 +2,6 @@
 
 #include "Device.h"
 
-namespace
-{
-	struct Vertex
-	{
-		float pos[3];
-		float color[4];
-	};
-}
-
-HRESULT TrianglePass::Init(Device& device)
-{
-	HRESULT hr = m_VS.Load(device.GetDevice(), L"..\\..\\App\\Shaders\\Triangle.hlsl");
-	if (FAILED(hr)) return hr;
-
-	hr = m_PS.Load(device.GetDevice(), L"..\\..\\App\\Shaders\\Triangle.hlsl");
-	if (FAILED(hr)) return hr;
-
-	const Vertex vertices[] =
-	{
-		{ {  0.0f,  0.5f, 0.5f }, { 1, 0, 0, 1 } },
-		{ {  0.5f, -0.5f, 0.5f }, { 0, 1, 0, 1 } },
-		{ { -0.5f, -0.5f, 0.5f }, { 0, 0, 1, 1 } },
-	};
-
-	hr = device.CreateVertexBuffer(vertices, sizeof(vertices), m_VB.GetAddressOf());
-	if (FAILED(hr)) return hr;
-
-	const D3D11_INPUT_ELEMENT_DESC layoutDesc[] =
-	{
-		{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,  D3D11_INPUT_PER_VERTEX_DATA, 0 },
-		{ "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-	};
-
-	return device.CreateInputLayout(layoutDesc, _countof(layoutDesc),
-	                                m_VS.GetCode(), m_Layout.GetAddressOf());
-}
-
-void TrianglePass::Execute(const ys::PassContext& ctx)
-{
-	ID3D11DeviceContext* dxdc = ctx.dxdc;
-
-	// 렌더 타겟·뷰포트·클리어는 파이프라인이 Setup 선언대로 이미 끝냈다.
-	UINT stride = sizeof(Vertex);
-	UINT offset = 0;
-
-	dxdc->IASetVertexBuffers(0, 1, m_VB.GetAddressOf(), &stride, &offset);
-	dxdc->IASetInputLayout(m_Layout.Get());
-	dxdc->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-	m_VS.Bind(dxdc);
-	m_PS.Bind(dxdc);
-
-	dxdc->Draw(3, 0);
-}
-
 HRESULT BlitPass::Init(Device& device)
 {
 	HRESULT hr = m_VS.Load(device.GetDevice(), L"..\\..\\App\\Shaders\\Blit.hlsl");

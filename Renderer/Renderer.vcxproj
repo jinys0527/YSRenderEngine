@@ -72,13 +72,22 @@
   <ItemGroup>
     <ClInclude Include="RenderResource.h" />
     <ClInclude Include="ResourceRegistry.h" />
+    <ClInclude Include="Camera.h" />
+    <ClInclude Include="FrameData.h" />
     <ClInclude Include="GoldenImage.h" />
+    <ClInclude Include="Material.h" />
+    <ClInclude Include="Mesh.h" />
+    <ClInclude Include="OpaquePass.h" />
+    <ClInclude Include="ShaderConstants.h" />
     <ClInclude Include="RenderPass.h" />
     <ClInclude Include="RenderPipeline.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ResourceRegistry.cpp" />
+    <ClCompile Include="Camera.cpp" />
     <ClCompile Include="GoldenImage.cpp" />
+    <ClCompile Include="Mesh.cpp" />
+    <ClCompile Include="OpaquePass.cpp" />
     <ClCompile Include="RenderPipeline.cpp" />
   </ItemGroup>
   <ItemGroup>

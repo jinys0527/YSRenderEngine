@@ -27,11 +27,11 @@ namespace
 		int warmupFrames;
 	};
 
-	// 지금은 삼각형 하나뿐이다. 패스를 채워 나가면서 여기에 쌓인다.
 	// 계획서 4장의 Triworld parity 사다리가 그대로 케이스가 된다.
+	// 패스를 채워 나가면서 여기에 쌓인다.
 	const GoldenCase kCases[] =
 	{
-		{ "triangle", nullptr, 3 },
+		{ "lighting", nullptr, 3 },   // 사다리 1번 : 라이팅 기본식, 노말
 	};
 
 	std::wstring GetExeDir()

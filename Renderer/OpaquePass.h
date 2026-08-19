@@ -1,0 +1,80 @@
+#pragma once
+
+// 불투명 지오메트리 패스.
+//
+// Triworld의 ObjDraw() 중 Terrain / TeaPot / PBRSphere / Box / SceneBox /
+// SceneDwarf / SceneAirplane 등을 그리던 구간에 해당한다. 원본은 유닛마다
+// Draw()를 불러 각자 셰이더·상수버퍼·텍스처를 바인딩했다.
+// 여기서는 FrameData의 Opaque 목록을 받아 패스가 직접 돈다.
+
+#include <vector>
+
+#include <wrl/client.h>
+
+#include "FrameData.h"
+#include "RenderPass.h"
+#include "Shader.h"
+#include "ShaderConstants.h"
+
+class Device;
+
+namespace ys
+{
+	class OpaquePass : public RenderPass
+	{
+	public:
+		OpaquePass(ResourceHandle color, ResourceHandle depth)
+			: m_Color(color), m_Depth(depth) {}
+
+		HRESULT Init(Device& device, const wchar_t* shaderPath);
+
+		std::string_view Name() const override { return "Opaque"; }
+
+		void Setup(PassBuilder& builder) override;
+		void Execute(const PassContext& ctx) override;
+
+		// 매 프레임 App이 채워 넣는다.
+		void SetFrameData(const FrameData* frame) { m_Frame = frame; }
+
+		// 클리어 색. Triworld의 g_BkColor에 해당한다.
+		void SetClearColor(float r, float g, float b, float a)
+		{
+			m_ClearColor[0] = r; m_ClearColor[1] = g;
+			m_ClearColor[2] = b; m_ClearColor[3] = a;
+		}
+
+		uint32_t LastDrawCalls() const { return m_LastDrawCalls; }
+
+	private:
+		template <typename T> using ComPtr = Microsoft::WRL::ComPtr<T>;
+
+		void UploadPerFrame(ID3D11DeviceContext* dxdc);
+		void UploadLights(ID3D11DeviceContext* dxdc);
+		void UploadMaterial(ID3D11DeviceContext* dxdc, const Material& material);
+
+		ResourceHandle m_Color;
+		ResourceHandle m_Depth;
+
+		const FrameData* m_Frame = nullptr;
+
+		VertexShader m_VS;
+		PixelShader  m_PS;
+
+		ComPtr<ID3D11InputLayout>       m_Layout;
+		ComPtr<ID3D11DepthStencilState> m_DepthState;
+		ComPtr<ID3D11RasterizerState>   m_RasterState;
+		ComPtr<ID3D11SamplerState>      m_Sampler;
+
+		ComPtr<ID3D11Buffer> m_CBPerFrame;
+		ComPtr<ID3D11Buffer> m_CBPerObject;
+		ComPtr<ID3D11Buffer> m_CBLights;
+		ComPtr<ID3D11Buffer> m_CBPerMaterial;
+
+		// 같은 머티리얼이 연속으로 오면 다시 올리지 않는다.
+		// (계획서 8장 "중복 바인딩 제거"의 가장 싼 형태)
+		const Material* m_LastMaterial = nullptr;
+
+		float    m_ClearColor[4] = { 0.10f, 0.10f, 0.20f, 1.0f };
+		uint32_t m_LastDrawCalls = 0;
+	};
+}
