@@ -4,6 +4,9 @@ using Microsoft::WRL::ComPtr;
 
 HRESULT Device::Init(HWND hwnd, UINT width, UINT height)
 {
+	m_Width = width;
+	m_Height = height;
+
 	HRESULT hr = CreateDeviceSwapChain(hwnd, width, height);
 	if (FAILED(hr)) return hr;
 

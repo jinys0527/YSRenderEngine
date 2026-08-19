@@ -80,14 +80,22 @@
   <ItemGroup>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="DemoPasses.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Shaders\Triangle.hlsl" />
+    <None Include="Shaders\Blit.hlsl" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="DemoPasses.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.vcxproj">
       <Project>{D62BBD05-C4BD-4F6F-8E83-5FFDDBC690AC}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Renderer\Renderer.vcxproj">
+      <Project>{DC037E0A-7283-4402-BA47-4D860E61076B}</Project>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

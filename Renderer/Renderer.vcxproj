@@ -70,8 +70,14 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="RenderResource.h" />
+    <ClInclude Include="ResourceRegistry.h" />
+    <ClInclude Include="RenderPass.h" />
+    <ClInclude Include="RenderPipeline.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="ResourceRegistry.cpp" />
+    <ClCompile Include="RenderPipeline.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.vcxproj">

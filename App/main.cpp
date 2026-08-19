@@ -4,8 +4,18 @@
 #include <wrl/client.h>
 
 #include "Device.h"
+#include "GpuProfiler.h"
 #include "Shader.h"
 #include "Timer.h"
+
+#include "RenderPipeline.h"
+#include "ResourceRegistry.h"
+
+#include "DemoPasses.h"
+
+#include <memory>
+#include <string>
+#include <vector>
 
 using Microsoft::WRL::ComPtr;
 using namespace DirectX;
@@ -77,6 +87,7 @@ struct Vertex
 	XMFLOAT4 color;
 };
 
+
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 {
 	HWND hwnd = InitWindow(hInstance, kWidth, kHeight);
@@ -85,52 +96,91 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	Device device;
 	if (FAILED(device.Init(hwnd, kWidth, kHeight))) return 0;
 
-	VertexShader vs;
-	PixelShader  ps;
-	if (FAILED(vs.Load(device.GetDevice(), L"..\\..\\App\\Shaders\\Triangle.hlsl"))) return 0;
-	if (FAILED(ps.Load(device.GetDevice(), L"..\\..\\App\\Shaders\\Triangle.hlsl"))) return 0;
+	//-------------------------------------------------------------
+	// 리소스 선언
+	//
+	// 크기를 화면 비례(scale)로 두면 리사이즈가 자동으로 따라온다.
+	// Triworld는 RenderTarget::Resize()를 손으로 불러야 했다.
+	//-------------------------------------------------------------
+	ys::ResourceRegistry registry;
 
-	const Vertex vertices[] =
+	ys::ResourceDesc colorDesc;
+	colorDesc.kind = ys::ResourceKind::Color;
+	colorDesc.scale = 1.0f;
+	colorDesc.format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	const ys::ResourceHandle sceneColor = registry.Declare("SceneColor", colorDesc);
+
+	ys::ResourceDesc depthDesc;
+	depthDesc.kind = ys::ResourceKind::DepthStencil;
+	depthDesc.scale = 1.0f;
+	depthDesc.needStencil = true;      // 호수 반사(스텐실)를 대비해 미리 잡아둔다
+	depthDesc.shaderReadable = false;
+	const ys::ResourceHandle sceneDepth = registry.Declare("SceneDepth", depthDesc);
+
+	const ys::ResourceHandle backbuffer = registry.DeclareBackbuffer("Backbuffer");
+
+	if (FAILED(registry.Realize(device, kWidth, kHeight)))
 	{
-		{ {  0.0f,  0.5f, 0.5f }, { 1, 0, 0, 1 } },
-		{ {  0.5f, -0.5f, 0.5f }, { 0, 1, 0, 1 } },
-		{ { -0.5f, -0.5f, 0.5f }, { 0, 0, 1, 1 } },
-	};
-
-	ComPtr<ID3D11Buffer> vb;
-	if (FAILED(device.CreateVertexBuffer(vertices, sizeof(vertices), &vb))) return 0;
-
-	const D3D11_INPUT_ELEMENT_DESC layoutDesc[] =
-	{
-		{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,  D3D11_INPUT_PER_VERTEX_DATA, 0 },
-		{ "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-	};
-
-	ComPtr<ID3D11InputLayout> layout;
-	if (FAILED(device.CreateInputLayout(layoutDesc, _countof(layoutDesc), vs.GetCode(), &layout)))
+		MessageBoxW(hwnd, L"렌더 타겟 생성 실패", L"YSRenderEngine", MB_OK | MB_ICONERROR);
 		return 0;
+	}
+
+	//-------------------------------------------------------------
+	// 패스 구성
+	//-------------------------------------------------------------
+	auto trianglePass = std::make_unique<TrianglePass>(sceneColor, sceneDepth);
+	auto blitPass     = std::make_unique<BlitPass>(sceneColor, backbuffer);
+
+	if (FAILED(trianglePass->Init(device)) || FAILED(blitPass->Init(device)))
+	{
+		MessageBoxW(hwnd, L"셰이더 로드 실패", L"YSRenderEngine", MB_OK | MB_ICONERROR);
+		return 0;
+	}
+
+	ys::RenderPipeline pipeline;
+	pipeline.AddPass(std::move(trianglePass));
+	pipeline.AddPass(std::move(blitPass));
+
+	// 의존성 검증. 쓰지 않은 리소스를 읽거나, 같은 리소스를 읽으면서
+	// 동시에 쓰면 여기서 걸린다.
+	std::vector<std::string> errors;
+	if (!pipeline.Compile(registry, &errors))
+	{
+		std::wstring message = L"패스 의존성 오류:\n\n";
+		for (const std::string& e : errors)
+		{
+			message += std::wstring(e.begin(), e.end()) + L"\n";
+		}
+		MessageBoxW(hwnd, message.c_str(), L"YSRenderEngine", MB_OK | MB_ICONERROR);
+		return 0;
+	}
+
+	// 패스 경계가 명시적이라 계측이 한 줄로 붙는다.
+	ys::GpuProfiler profiler;
+	profiler.SetResolution(kWidth, kHeight);
+	pipeline.SetProfiler(&profiler);
 
 	Timer timer;
+	uint64_t frameIndex = 0;
 
 	while (g_Running && MessagePump())
 	{
 		timer.Update();
 
-		const float clearColor[4] = { 0.1f, 0.1f, 0.2f, 1.0f };
-		device.Clear(clearColor);
+		ys::PassContext ctx;
+		ctx.device = &device;
+		ctx.dxdc = device.GetContext();
+		ctx.registry = &registry;
+		ctx.deltaTime = timer.GetDelta();
+		ctx.frameIndex = frameIndex++;
 
-		ID3D11DeviceContext* ctx = device.GetContext();
-		UINT stride = sizeof(Vertex), offset = 0;
-		ctx->IASetVertexBuffers(0, 1, vb.GetAddressOf(), &stride, &offset);
-		ctx->IASetInputLayout(layout.Get());
-		ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		vs.Bind(ctx);
-		ps.Bind(ctx);
-		ctx->Draw(3, 0);
+		pipeline.Execute(ctx);
 
 		device.Present();
 	}
 
+	profiler.Flush();
+	registry.Release();
 	device.Release();
 	return 0;
 }

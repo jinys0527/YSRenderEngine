@@ -18,6 +18,13 @@ public:
 	ID3D11Device*        GetDevice()  const { return m_Device.Get(); }
 	ID3D11DeviceContext* GetContext() const { return m_Context.Get(); }
 
+	// 백버퍼 뷰. ResourceRegistry가 참조로 들고 간다(소유하지 않음).
+	Microsoft::WRL::ComPtr<ID3D11RenderTargetView> GetBackbufferRTV() const { return m_RTView; }
+	Microsoft::WRL::ComPtr<ID3D11DepthStencilView> GetBackbufferDSV() const { return m_DSView; }
+
+	UINT GetWidth()  const { return m_Width; }
+	UINT GetHeight() const { return m_Height; }
+
 	HRESULT CreateVertexBuffer(const void* data, UINT size, ID3D11Buffer** ppVB);
 	HRESULT CreateIndexBuffer(const void* data, UINT size, ID3D11Buffer** ppIB);
 	HRESULT CreateConstantBuffer(UINT size, ID3D11Buffer** ppCB);
@@ -37,4 +44,7 @@ private:
 	Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_RTView;
 	Microsoft::WRL::ComPtr<ID3D11Texture2D>        m_DSBuffer;
 	Microsoft::WRL::ComPtr<ID3D11DepthStencilView> m_DSView;
+
+	UINT m_Width = 0;
+	UINT m_Height = 0;
 };
