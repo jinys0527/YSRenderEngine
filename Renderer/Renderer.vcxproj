@@ -42,10 +42,10 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <IncludePath>$(IncludePath);$(SolutionDir)Core</IncludePath>
+    <IncludePath>$(IncludePath);$(SolutionDir)Core;$(SolutionDir)ThirdParty\DirectXTK\include</IncludePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <IncludePath>$(IncludePath);$(SolutionDir)Core</IncludePath>
+    <IncludePath>$(IncludePath);$(SolutionDir)Core;$(SolutionDir)ThirdParty\DirectXTK\include</IncludePath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>

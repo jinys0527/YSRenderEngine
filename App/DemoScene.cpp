@@ -308,6 +308,65 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 
 	auto& opaque = out.Items(ys::RenderLayer::Opaque);
 
+	//------------------------------------------------------------------
+	// 에셋 모델만 보여주는 모드
+	//
+	// 임포터가 남긴 인스턴스 변환을 그대로 쓴다. Triworld 모델은 노드
+	// 계층이 있어서(Dwarf는 인스턴스 6개) 원점에 그냥 놓으면 부위가
+	// 겹쳐 보인다.
+	//------------------------------------------------------------------
+	if (m_AssetOnly && m_AssetModel.IsValid())
+	{
+		m_AssetCamera.Fill(out.camera);
+
+		// 조명을 다시 잡는다. 절차적 씬의 점광은 그 씬 규모(반경 12)에
+		// 맞춰 둔 것이라, 높이 2단위인 모델에는 너무 가깝고 밝다.
+		// 그대로 두면 확산광 합이 1을 넘겨 saturate에 걸리고,
+		// 텍스처가 붙어 있어도 하얗게 날아간다.
+		//
+		// 근본 해결은 톤매핑이다(계획서 3장 Must, 설계 노트 6.1).
+		// 지금은 조명을 모델 규모에 맞추는 것으로 둔다.
+		out.lights.clear();
+		out.globalAmbient = { 0.06f, 0.06f, 0.08f, 1.0f };
+
+		ys::LightData key;
+		key.type = ys::LightType::Directional;
+		key.direction = { -0.45f, -0.75f, 0.5f };
+		key.diffuse = { 0.85f, 0.83f, 0.78f, 1.0f };
+		key.ambient = { 0.18f, 0.19f, 0.22f, 1.0f };
+		key.specular = { 0.35f, 0.35f, 0.35f, 1.0f };
+		out.lights.push_back(key);
+
+		const auto& subsets = m_AssetModel.mesh->GetSubsets();
+
+		for (uint32_t s = 0; s < static_cast<uint32_t>(subsets.size()); ++s)
+		{
+			ys::RenderItem item;
+			item.mesh = m_AssetModel.mesh.get();
+			item.subsetIndex = s;
+
+			item.material = (s < m_AssetModel.materials.size())
+				? &m_AssetModel.materials[s]
+				: nullptr;
+
+			if (!item.material) continue;
+
+			// 인스턴스가 있으면 그것을, 없으면 항등을 쓴다.
+			if (s < m_AssetModel.instances.size())
+			{
+				item.world = m_AssetModel.instances[s];
+			}
+			else
+			{
+				XMStoreFloat4x4(&item.world, XMMatrixIdentity());
+			}
+
+			opaque.push_back(item);
+		}
+
+		return;
+	}
+
 	for (int i = 0; i < kFloorStrips; ++i)
 	{
 		m_FrameMaterials.push_back(withTexture(m_FloorMaterial[i]));
@@ -326,4 +385,39 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 	sphere.material = &m_FrameMaterials.back();
 	XMStoreFloat4x4(&sphere.world, XMMatrixIdentity());
 	opaque.push_back(sphere);
+}
+
+bool DemoScene::LoadAssetModel(Device& device, const std::wstring& assetRoot,
+                               const std::string& name)
+{
+	m_AssetLoader.Init(device, assetRoot);
+
+	if (!m_AssetLoader.LoadModel(name, m_AssetModel))
+	{
+		m_AssetError = m_AssetLoader.LastError();
+		return false;
+	}
+
+	m_AssetError.clear();
+
+	// 모델 단위가 제각각이라 카메라를 추측으로 잡으면 안 된다.
+	// 처음에 100단위로 가정했는데 Dwarf는 높이 2.0 단위였고, 화면에
+	// 몇 픽셀로만 찍혔다. 파일에 들어 있는 AABB로 자동 맞춘다.
+	const XMFLOAT3 center = m_AssetModel.Center();
+	const float radius = m_AssetModel.Radius();
+
+	// 바운딩 구가 시야에 꽉 차는 거리 + 여유.
+	const float fovY = XM_PIDIV4;
+	const float distance = (radius / tanf(fovY * 0.5f)) * 1.6f;
+
+	m_AssetCamera.LookAt(
+		{ center.x + distance * 0.45f, center.y + radius * 0.5f, center.z - distance },
+		center,
+		{ 0.0f, 1.0f, 0.0f });
+
+	// near/far도 모델 크기에 비례시킨다. 고정값이면 z-fighting이나 클리핑이 난다.
+	m_AssetCamera.SetPerspective(fovY, 1280.0f / 720.0f,
+	                             radius * 0.01f, distance + radius * 4.0f);
+
+	return true;
 }

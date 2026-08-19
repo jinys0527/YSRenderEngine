@@ -25,6 +25,13 @@ namespace ys
 	struct FrameData;
 }
 
+// Triworld 에셋 변환 산출물 경로. **저장소 밖이다** (C4).
+//
+// 절차적 케이스는 코드만으로 재현되지만 에셋 케이스는 이 경로에 의존한다.
+// 그래서 골든 기준 이미지도 여기 하위에 따로 둔다.
+// 에셋이 없는 머신에서는 에셋 케이스를 건너뛴다.
+inline const wchar_t* const kAssetRoot = L"C:\\ys\\assets\\ysre";
+
 struct GoldenOptions
 {
 	bool enabled = false;

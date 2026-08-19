@@ -1,5 +1,7 @@
 #include "Texture.h"
 
+#include <DDSTextureLoader.h>
+
 #include "Device.h"
 #include "ImageIO.h"
 
@@ -84,18 +86,66 @@ namespace ys
 			return E_INVALIDARG;
 		}
 
+		// 원본(Triworld Src/Texture.cpp:48)과 같은 순서 —
+		// WIC로 먼저 시도하고 실패하면 DDS로 재시도한다.
 		Image image;
-		if (!LoadPNG(path, image) || !image.IsValid())
+		if (LoadPNG(path, image) && image.IsValid())
 		{
-			return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+			const HRESULT hr = Create(device, image.pixels.data(), image.width, image.height, srgb);
+			if (SUCCEEDED(hr))
+			{
+				m_Path = path;
+			}
+			return hr;
 		}
 
-		const HRESULT hr = Create(device, image.pixels.data(), image.width, image.height, srgb);
-		if (SUCCEEDED(hr))
+		return LoadDDS(device, path, srgb);
+	}
+
+	HRESULT Texture::LoadDDS(Device& device, const wchar_t* path, bool srgb)
+	{
+		// BC 압축은 풀지 않는다. GPU가 BC 포맷을 native로 받으므로
+		// 압축 상태 그대로 올리는 게 VRAM에도 대역폭에도 유리하다.
+		//
+		// 밉은 파일에 이미 들어 있다 (Dwarf 텍스처는 9~10단).
+		// 그래서 GenerateMips 를 부르지 않는다 — Create() 경로와 다른 점이다.
+		const DirectX::DDS_LOADER_FLAGS flags = srgb
+			? DirectX::DDS_LOADER_FORCE_SRGB
+			: DirectX::DDS_LOADER_DEFAULT;
+
+		Microsoft::WRL::ComPtr<ID3D11Resource> resource;
+
+		const HRESULT hr = DirectX::CreateDDSTextureFromFileEx(
+			device.GetDevice(),
+			path,
+			0,                              // maxsize 제한 없음
+			D3D11_USAGE_DEFAULT,
+			D3D11_BIND_SHADER_RESOURCE,
+			0,                              // CPU 접근 없음
+			0,                              // misc 없음 (밉이 이미 있어 생성 불필요)
+			flags,
+			resource.GetAddressOf(),
+			m_SRV.ReleaseAndGetAddressOf());
+
+		if (FAILED(hr))
 		{
-			m_Path = path;
+			return hr;
 		}
 
-		return hr;
+		if (FAILED(resource->QueryInterface(__uuidof(ID3D11Texture2D),
+			reinterpret_cast<void**>(m_Texture.ReleaseAndGetAddressOf()))))
+		{
+			return E_FAIL;
+		}
+
+		D3D11_TEXTURE2D_DESC desc{};
+		m_Texture->GetDesc(&desc);
+
+		m_Width = desc.Width;
+		m_Height = desc.Height;
+		m_MipLevels = desc.MipLevels;
+		m_Path = path;
+
+		return S_OK;
 	}
 }

@@ -59,6 +59,9 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <!-- DDS 텍스처 로딩. 복원 방법은 ThirdParty/README.md -->
+      <AdditionalLibraryDirectories>$(SolutionDir)ThirdParty\DirectXTK\lib\x64\Debug;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>DirectXTK.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -75,6 +78,9 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <!-- DDS 텍스처 로딩. 복원 방법은 ThirdParty/README.md -->
+      <AdditionalLibraryDirectories>$(SolutionDir)ThirdParty\DirectXTK\lib\x64\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>DirectXTK.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -100,6 +106,9 @@
     </ProjectReference>
     <ProjectReference Include="..\Renderer\Renderer.vcxproj">
       <Project>{DC037E0A-7283-4402-BA47-4D860E61076B}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Assets\Assets.vcxproj">
+      <Project>{99D78EA7-B337-4A88-8693-5B52BBB8FAD7}</Project>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

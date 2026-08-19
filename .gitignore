@@ -7,3 +7,7 @@ Release/
 
 # 골든 테스트 실행 결과 (기준 이미지는 docs/golden 에 커밋한다)
 golden-out/
+
+# 외부 라이브러리. 복원 방법은 ThirdParty/README.md
+ThirdParty/DirectXTK/include/
+ThirdParty/DirectXTK/lib/

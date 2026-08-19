@@ -70,16 +70,23 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="AssetLoader.h" />
+    <ClInclude Include="MeshBinFormat.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="AssetLoader.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Renderer\Renderer.vcxproj">
       <Project>{DC037E0A-7283-4402-BA47-4D860E61076B}</Project>
     </ProjectReference>
+    <!-- Animation 참조는 스켈레탈 복원(Skeleton/AnimationClip)이 들어올 때 되살린다.
+         지금은 Animation 프로젝트가 비어 있어 .lib 가 안 나오고, 참조만 남아 있으면
+         링크가 막힌다.
     <ProjectReference Include="..\Animation\Animation.vcxproj">
       <Project>{6D2BCF87-C38E-400D-AC10-FB8C08F8598F}</Project>
     </ProjectReference>
+    -->
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />

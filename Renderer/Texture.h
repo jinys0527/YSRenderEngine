@@ -49,6 +49,9 @@ namespace ys
 		HRESULT Create(Device& device, const void* rgba8,
 		               uint32_t width, uint32_t height, bool srgb);
 
+		// WIC가 실패했을 때의 폴백. BC 압축을 풀지 않고 그대로 올린다.
+		HRESULT LoadDDS(Device& device, const wchar_t* path, bool srgb);
+
 		ComPtr<ID3D11Texture2D>          m_Texture;
 		ComPtr<ID3D11ShaderResourceView> m_SRV;
 

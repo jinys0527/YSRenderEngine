@@ -17,6 +17,7 @@
 #include "OpaquePass.h"
 #include "GoldenRunner.h"
 
+#include <cstdio>
 #include <memory>
 #include <string>
 #include <vector>
@@ -163,6 +164,30 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	ys::RenderPipeline pipeline;
 	pipeline.AddPass(std::move(opaquePass));
 	pipeline.AddPass(std::move(blitPass));
+
+	// Triworld 에셋 로드 시도. 저장소 밖 경로라 없을 수 있고,
+	// 없어도 절차적 씬은 그대로 돈다 (C4 — 케이스 분리).
+	{
+		const bool loaded = scene.LoadAssetModel(device, kAssetRoot, "Dwarf");
+
+		// 텍스처가 조용히 안 붙는 경우를 찾을 수 있게 결과를 파일로 남긴다.
+		// (모델은 정상인데 전부 흰색으로 나오고 에러가 없는 상황이 실제로 있었다)
+		FILE* fp = nullptr;
+		if (_wfopen_s(&fp, L"asset-log.txt", L"wb") == 0 && fp)
+		{
+			const unsigned char bom[] = { 0xEF, 0xBB, 0xBF };
+			fwrite(bom, 1, sizeof(bom), fp);
+
+			const std::string header = loaded
+				? "Dwarf 로드 성공\n\n"
+				: "Dwarf 로드 실패 : " + scene.AssetError() + "\n\n";
+			fwrite(header.data(), 1, header.size(), fp);
+
+			const std::string log = scene.AssetLog();
+			fwrite(log.data(), 1, log.size(), fp);
+			fclose(fp);
+		}
+	}
 
 	// 프레임 서술은 매번 새로 만들지 않고 씬이 채워 넣는다.
 	ys::FrameData frameData;

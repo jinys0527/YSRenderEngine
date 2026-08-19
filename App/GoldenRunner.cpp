@@ -29,6 +29,10 @@ namespace
 		// 캡처 전에 돌릴 프레임 수.
 		// 첫 프레임은 리소스 초기 상태가 섞일 수 있어 몇 장 버린다.
 		int warmupFrames;
+
+		// true면 에셋이 로드돼 있을 때만 실행한다 (C4).
+		// 절차적 케이스는 어느 머신에서든 돌지만 에셋 케이스는 그렇지 않다.
+		bool requiresAsset = false;
 	};
 
 	// 계획서 4장의 Triworld parity 사다리가 그대로 케이스가 된다.
@@ -41,7 +45,12 @@ namespace
 
 		// 2번 : 텍스처 + 샘플러. 바닥 세 줄이 Point / Linear / Aniso 다.
 		{ "texturemapping", [](ys::RenderPipeline&, DemoScene& scene)
-		                    { scene.SetTexturesEnabled(true); }, 3 },
+		                    { scene.SetTexturesEnabled(true); scene.SetAssetOnly(false); }, 3 },
+
+		// 에셋 케이스. 저장소 밖 에셋에 의존하므로 이 머신 전용이다 (C4).
+		// 에셋이 없으면 러너가 건너뛴다 — 절차적 케이스의 판정은 그대로 유지된다.
+		{ "asset-dwarf", [](ys::RenderPipeline&, DemoScene& scene)
+		                 { scene.SetAssetOnly(true); }, 3, /*requiresAsset*/ true },
 	};
 
 	std::wstring GetExeDir()
@@ -143,8 +152,29 @@ int RunGoldenTests(Device& device,
 	ys::GoldenThreshold threshold;
 	std::vector<ys::GoldenResult> results;
 
+	// C4 — 케이스를 두 종류로 나눈다.
+	//   절차적 케이스 : docs/golden    저장소에 커밋. 어느 머신에서든 재현
+	//   에셋 케이스   : <에셋경로>/golden  저장소 밖. 이 머신 전용
+	// 재현성 문제를 임계값으로 풀 수 없으니 경로로 가른다 (설계 노트 4.4).
+	const std::wstring assetGoldenDir = std::wstring(kAssetRoot) + L"\\golden";
+	EnsureDir(assetGoldenDir);
+
 	for (const GoldenCase& testCase : kCases)
 	{
+		// 에셋이 없으면 그 케이스는 아예 돌리지 않는다.
+		// 실패로 기록하면 에셋 없는 머신에서 항상 FAIL이 되어
+		// 절차적 케이스의 판정이 묻힌다.
+		if (testCase.requiresAsset && !scene.HasAssetModel())
+		{
+			ys::GoldenResult skipped;
+			skipped.name = testCase.name;
+			skipped.passed = true;          // 판정 대상이 아니다
+			skipped.created = true;         // 리포트에서 CREATED와 같은 칸에 표시
+			skipped.message = "에셋이 없어 건너뜀 : " + scene.AssetError();
+			results.push_back(skipped);
+			continue;
+		}
+
 		if (testCase.configure)
 		{
 			testCase.configure(pipeline, scene);
@@ -192,7 +222,9 @@ int RunGoldenTests(Device& device,
 		}
 
 		const std::wstring caseNameW(testCase.name, testCase.name + strlen(testCase.name));
-		const std::wstring goldenPath = goldenDir + L"\\" + caseNameW + L".png";
+
+		const std::wstring goldenPath =
+			(testCase.requiresAsset ? assetGoldenDir : goldenDir) + L"\\" + caseNameW + L".png";
 
 		if (options.update)
 		{
