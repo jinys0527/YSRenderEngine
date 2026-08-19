@@ -79,6 +79,7 @@
     <ClInclude Include="Mesh.h" />
     <ClInclude Include="OpaquePass.h" />
     <ClInclude Include="ShadowPass.h" />
+    <ClInclude Include="PbrPass.h" />
     <ClInclude Include="ShaderConstants.h" />
     <ClInclude Include="StateCache.h" />
     <ClInclude Include="TonemapPass.h" />
@@ -94,6 +95,7 @@
     <ClCompile Include="Mesh.cpp" />
     <ClCompile Include="OpaquePass.cpp" />
     <ClCompile Include="ShadowPass.cpp" />
+    <ClCompile Include="PbrPass.cpp" />
     <ClCompile Include="StateCache.cpp" />
     <ClCompile Include="TonemapPass.cpp" />
     <ClCompile Include="TransparentPass.cpp" />

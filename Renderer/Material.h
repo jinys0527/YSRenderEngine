@@ -22,6 +22,21 @@ namespace ys
 		Anisotropic,    // 이방성. 비스듬한 면에서 차이가 크다
 	};
 
+	// 어느 조명식으로 그릴 머티리얼인가 (F2).
+	//
+	// 패스를 가르는 기준이 이것이다. OpaquePass 는 BlinnPhong 만, PbrPass 는
+	// Pbr 만 그린다. 둘 다 Opaque 레이어를 훑되 자기 것만 집는다.
+	//
+	// FrameData 에 레이어를 추가하지 않은 이유 : 셰이딩 모델은 **머티리얼의
+	// 성질**이지 App이 정하는 그리기 순서가 아니다. 레이어로 만들면 App이
+	// "이 물체는 PBR 목록에 넣어야 한다"를 알아야 하고, 머티리얼을 바꿀 때
+	// 넣는 쪽 코드까지 같이 고쳐야 한다.
+	enum class ShadingModel : uint32_t
+	{
+		BlinnPhong = 0,   // 사다리 1~6. Triworld Light.hlsl 의 DiffLight/SpecLight
+		Pbr = 1,          // 사다리 7. 원본의 UE 근사식 (설계 노트 11장)
+	};
+
 	class Material
 	{
 	public:
@@ -55,10 +70,36 @@ namespace ys
 		// TextureMapping 사다리에서 확인하는 것이 이 부분이다.
 		SamplerMode samplerMode = SamplerMode::Anisotropic;
 
+		//--------------------------------------------------------------
+		// PBR (사다리 7번). BlinnPhong 머티리얼에서는 읽지 않는다.
+		//
+		// metallic / roughness 를 **분리된 텍스처 3장**으로 받는다 (F5).
+		// 원본 둘 다 이 방식이었다. glTF 방식 패킹(G=rough, B=metal)은
+		// MasterChief 자산에 있지만 지금은 지원하지 않는다.
+		//--------------------------------------------------------------
+		ShadingModel shadingModel = ShadingModel::BlinnPhong;
+
+		// 텍스처가 없을 때 쓰는 상수값. 텍스처가 있으면 곱해진다.
+		float metallic = 0.0f;
+		float roughness = 0.5f;
+
+		// UE 의 "Specular" 입력. 유전체 F0 = 0.08 * specularParam 이므로
+		// 0.5면 F0 = 0.04 — 대부분의 비금속에 맞는 기본값이다.
+		float specularParam = 0.5f;
+
+		ID3D11ShaderResourceView* metallicTexture = nullptr;
+		ID3D11ShaderResourceView* roughnessTexture = nullptr;
+		ID3D11ShaderResourceView* aoTexture = nullptr;
+
 		std::string name;
 
 		bool HasTexture() const { return diffuseTexture != nullptr; }
 		bool HasNormalMap() const { return normalTexture != nullptr; }
 		bool HasSpecularMap() const { return specularTexture != nullptr; }
+
+		bool IsPbr() const { return shadingModel == ShadingModel::Pbr; }
+		bool HasMetallicMap() const { return metallicTexture != nullptr; }
+		bool HasRoughnessMap() const { return roughnessTexture != nullptr; }
+		bool HasAOMap() const { return aoTexture != nullptr; }
 	};
 }

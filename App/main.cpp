@@ -12,6 +12,7 @@
 #include "StateCache.h"
 #include "ResourceRegistry.h"
 
+#include "PbrPass.h"
 #include "ShadowPass.h"
 #include "TonemapPass.h"
 #include "TransparentPass.h"
@@ -166,13 +167,16 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	//-------------------------------------------------------------
 	auto shadowPass = std::make_unique<ys::ShadowPass>(shadowMap);
 	auto opaquePass = std::make_unique<ys::OpaquePass>(sceneColor, sceneDepth);
+	auto pbrPass = std::make_unique<ys::PbrPass>(sceneColor, sceneDepth);
 	auto transparentPass = std::make_unique<ys::TransparentPass>(sceneColor, sceneDepth);
 	auto tonemapPass = std::make_unique<ys::TonemapPass>(sceneColor, backbuffer);
 
 	// 투명 패스는 불투명과 같은 셰이더를 쓴다. 원본도 투명 유닛이 같은
 	// Effect 를 썼다 — 다른 것은 정렬과 블렌드 상태뿐이다.
+	// PBR 은 조명식이 다르니 셰이더가 따로다 (B4 — 전용 패스).
 	if (FAILED(shadowPass->Init(device, states, L"..\\..\\App\\Shaders\\Shadow.hlsl")) ||
 	    FAILED(opaquePass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
+	    FAILED(pbrPass->Init(device, states, L"..\\..\\App\\Shaders\\Pbr.hlsl")) ||
 	    FAILED(transparentPass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
 	    FAILED(tonemapPass->Init(device, states, L"..\\..\\App\\Shaders\\Tonemap.hlsl")))
 	{
@@ -182,19 +186,26 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 
 	ys::ShadowPass* shadow = shadowPass.get();
 	ys::OpaquePass* opaque = opaquePass.get();
+	ys::PbrPass* pbr = pbrPass.get();
 	ys::TransparentPass* transparent = transparentPass.get();
 	ys::TonemapPass* tonemap = tonemapPass.get();
 
 	// 그림자 맵을 쓰는 패스에게 출처를 알려준다. 리소스 의존은 Setup 의
 	// Read 선언이 처리하고, 라이트 행렬은 이 포인터로 전달된다.
 	opaque->SetShadowSource(shadowMap, shadow);
+	pbr->SetShadowSource(shadowMap, shadow);
 	transparent->SetShadowSource(shadowMap, shadow);
 
 	// 순서가 중요하다. 그림자 맵을 만든 뒤에 읽어야 한다 —
 	// Compile() 이 "쓴 적 없는 리소스를 읽는다"로 잡아준다.
+	//
+	// PBR 은 불투명 뒤, 투명 앞이다. 같은 Opaque 레이어를 나눠 그리므로
+	// 둘 사이 순서는 결과에 영향이 없지만(깊이 테스트가 정리한다),
+	// 불투명이 먼저 클리어해야 하므로 앞설 수는 없다.
 	ys::RenderPipeline pipeline;
 	pipeline.AddPass(std::move(shadowPass));
 	pipeline.AddPass(std::move(opaquePass));
+	pipeline.AddPass(std::move(pbrPass));
 	pipeline.AddPass(std::move(transparentPass));
 	pipeline.AddPass(std::move(tonemapPass));
 
@@ -202,6 +213,10 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	// 없어도 절차적 씬은 그대로 돈다 (C4 — 케이스 분리).
 	{
 		const bool loaded = scene.LoadAssetModel(device, kAssetRoot, "Dwarf");
+
+		// PBR 텍스처도 같은 경로에서 온다. 없으면 상수 metallic/roughness로
+		// 도는 절차적 케이스만 남는다.
+		scene.LoadPbrTextures(device, kAssetRoot);
 
 		// 텍스처가 조용히 안 붙는 경우를 찾을 수 있게 결과를 파일로 남긴다.
 		// (모델은 정상인데 전부 흰색으로 나오고 에러가 없는 상황이 실제로 있었다)
@@ -227,6 +242,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	scene.BuildFrame(frameData);
 	shadow->SetFrameData(&frameData);
 	opaque->SetFrameData(&frameData);
+	pbr->SetFrameData(&frameData);
 	transparent->SetFrameData(&frameData);
 	tonemap->SetFrameData(&frameData);
 

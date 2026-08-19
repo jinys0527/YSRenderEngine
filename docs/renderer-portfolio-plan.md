@@ -250,11 +250,18 @@ Triworld 단원 데모를 내 렌더러로 다시 렌더한다. **원본 코드�
 | 4 | AlphaBlend | 블렌드 상태, 투명 정렬 | Transparent |
 | 5 | Fog | 깊이 기반 합성 | Opaque |
 | 6 | ShadowMapping_PCF | 셰도우 맵, 아크네·피터패닝, PCF | Depth + Shadow |
-| 7 | PBR | Cook-Torrance, 금속/거칠기 | Opaque (PBR 머티리얼) |
+| 7 | PBR | **UE 근사 BRDF**(GGX/Smith/Schlick), 금속/거칠기 | 전용 PbrPass |
 | 8 | Particle | 인스턴싱, 소트, 가산 블렌딩 | Transparent |
 | 9 | Stencil_Lake | 스텐실 반사 | Opaque + 스텐실 |
 
 **1~7까지가 최소선.** 8·9는 여유분.
+
+> **7번 정정 (2026-08-19)** — 원래 "Cook-Torrance"라고 적었지만, 원본 둘
+> (Triworld `fx/Light.hlsl` / MRenderer `fx/Lights.hlsl`)은 **UE 근사식**을
+> 쓴다. 함수 이름까지 같아서 같은 자료에서 온 것으로 보인다. GGX/Smith/Schlick
+> 조합 자체가 Cook-Torrance 미세면 모델의 한 구현이지만 `k=(r+1)²/8` 같은
+> 상수는 UE 고유라 교과서 식이 아니다. F1에서 원본을 따르기로 정했다.
+> 자세한 대조는 [comparisons/pbr](comparisons/pbr/) 참고.
 
 제외 : Picking, Projectile, Windmill, IndexBuffer, Device_Restore — 게임 로직·입문용이라 렌더러 증명에 기여하지 않는다.
 
@@ -510,7 +517,7 @@ GPU          (모델명) / 드라이버 (버전)
 
 ### 2단계 — 결과물 A
 
-**진행 상황 (2026-08-19) — 골든 14 케이스 PASS / 0 FAIL**
+**진행 상황 (2026-08-19) — 골든 19 케이스 PASS / 0 FAIL**
 
 | 사다리 | 상태 | 골든 케이스 | 비교 문서 |
 | --- | --- | --- | --- |
@@ -520,11 +527,16 @@ GPU          (모델명) / 드라이버 (버전)
 | 4 AlphaBlend | **완료** | `alphablend-unsorted` / `alphablend` | [alphablend](comparisons/alphablend/) |
 | 5 Fog | 미착수 | — | — |
 | 6 ShadowMapping_PCF | **완료** | `shadow-off` / `shadow-pcf-manual` / `shadow-pcf-hw` / `shadow-bias-low` / `shadow-bias-ok` / `shadow-bias-high` / `shadow-res-2048` / `shadow-res-4096` | [shadow](comparisons/shadow/) |
-| 7 PBR | 미착수 (B4 — 전용 패스) | — | — |
+| 7 PBR | **완료** | `pbr-metal` / `pbr-dielectric` / `pbr-rough` / `asset-pbr-sphere` / `asset-pbr-sphere-flat` | [pbr](comparisons/pbr/) |
+
+**남은 것은 5번(Fog) 하나다.**
 
 사다리 순서를 그대로 따르지 않았다. 6번을 5번보다 먼저 한 이유는 **조명 계산 공간**
 때문이다 — 그림자가 월드 공간을 요구해서 조명식을 옮겨야 했고, 그건 뒤로 미룰수록
 갱신할 골든이 늘어난다. (실제로는 전환 후에도 골든이 안 바뀌었다. 설계 노트 10.1)
+
+7번도 같은 이유로 5번보다 앞섰다 — PBR 역시 월드 공간 노말을 쓰므로 6번 직후가
+가장 싼 자리였다.
 
 사다리 외에 같이 들어간 것
 

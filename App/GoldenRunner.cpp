@@ -39,6 +39,11 @@ namespace
 		// 해상도가 케이스의 축이 되는 이유는 설계 노트 10.5에 있다 —
 		// 텍셀의 월드 크기가 필요한 바이어스를 정하기 때문이다.
 		uint32_t shadowRes = 0;
+
+		// true면 PBR 텍스처가 있을 때만 실행한다. requiresAsset 과 나눠 두는
+		// 이유 : Dwarf 모델과 PBR 텍스처는 서로 다른 파일이라 하나만 있을 수
+		// 있다. 하나로 묶으면 한쪽이 없을 때 다른 쪽 케이스까지 건너뛴다.
+		bool requiresPbrTextures = false;
 	};
 
 	// 계획서 4장의 Triworld parity 사다리가 그대로 케이스가 된다.
@@ -182,6 +187,36 @@ namespace
 		                         scene.SetPcfMode(1);
 		                     }, 3, false, 4096 },
 
+		// 7번 : PBR. 원본의 UE 근사 BRDF (F1).
+		//
+		// 텍스처 없이 상수 metallic/roughness 로 도는 케이스라 **절차적**이다 —
+		// 저장소에 골든을 커밋할 수 있다. 텍스처 케이스는 아래 에셋 쪽에 있다.
+		//
+		// 금속/비금속을 나눠 두 장 찍는다. 한 장만 보면 metallic 이 실제로
+		// 먹었는지 알 수 없다 — 사다리 3·4·6과 같은 이유다.
+		{ "pbr-metal", [](ys::RenderPipeline&, DemoScene& scene)
+		               {
+		                   scene.SetPbrOnly(true);
+		                   scene.SetPbrTexturesEnabled(false);
+		                   scene.SetPbrParams(1.0f, 0.25f);   // 금속, 매끈
+		               }, 3 },
+
+		{ "pbr-dielectric", [](ys::RenderPipeline&, DemoScene& scene)
+		                    {
+		                        scene.SetPbrOnly(true);
+		                        scene.SetPbrTexturesEnabled(false);
+		                        scene.SetPbrParams(0.0f, 0.25f);   // 비금속, 매끈
+		                    }, 3 },
+
+		// 거칠기 축. metallic 을 고정하고 roughness 만 바꾼다.
+		// GGX 로브가 넓어지면서 하이라이트가 퍼지는 것이 보여야 한다.
+		{ "pbr-rough", [](ys::RenderPipeline&, DemoScene& scene)
+		               {
+		                   scene.SetPbrOnly(true);
+		                   scene.SetPbrTexturesEnabled(false);
+		                   scene.SetPbrParams(1.0f, 0.85f);   // 금속, 거칢
+		               }, 3 },
+
 		// 에셋 케이스. 저장소 밖 에셋에 의존하므로 이 머신 전용이다 (C4).
 		// 에셋이 없으면 러너가 건너뛴다 — 절차적 케이스의 판정은 그대로 유지된다.
 
@@ -196,6 +231,27 @@ namespace
 		                 { scene.SetAssetOnly(true); scene.SetNormalMapEnabled(true);
 		                   scene.SetTransparentEnabled(false); },
 		                 3, /*requiresAsset*/ true },
+
+		// 7번 에셋 케이스 : 실제 PBR 텍스처 세트 (F5 — 분리 3장).
+		// Data/PBR/Sphere 의 baseColor/Metallic/Roughness/Normal/AO 를 쓴다.
+		{ "asset-pbr-sphere", [](ys::RenderPipeline&, DemoScene& scene)
+		                      {
+		                          scene.SetPbrOnly(true);
+		                          scene.SetPbrTexturesEnabled(true);
+		                          scene.SetNormalMapEnabled(true);
+		                      },
+		                      3, /*requiresAsset*/ false, /*shadowRes*/ 0,
+		                      /*requiresPbrTextures*/ true },
+
+		// 노말맵 off/on 대조. 사다리 3번과 같은 이유로 두 장이 필요하다.
+		{ "asset-pbr-sphere-flat", [](ys::RenderPipeline&, DemoScene& scene)
+		                           {
+		                               scene.SetPbrOnly(true);
+		                               scene.SetPbrTexturesEnabled(true);
+		                               scene.SetNormalMapEnabled(false);
+		                           },
+		                           3, /*requiresAsset*/ false, /*shadowRes*/ 0,
+		                           /*requiresPbrTextures*/ true },
 	};
 
 	std::wstring GetExeDir()
@@ -310,13 +366,20 @@ int RunGoldenTests(Device& device,
 		// 에셋이 없으면 그 케이스는 아예 돌리지 않는다.
 		// 실패로 기록하면 에셋 없는 머신에서 항상 FAIL이 되어
 		// 절차적 케이스의 판정이 묻힌다.
-		if (testCase.requiresAsset && !scene.HasAssetModel())
+		// 모델과 PBR 텍스처는 서로 다른 파일이라 하나만 있을 수 있다.
+		// 조건을 나눠 두면 한쪽이 없어도 다른 쪽 케이스는 그대로 돈다.
+		const bool missingAsset = testCase.requiresAsset && !scene.HasAssetModel();
+		const bool missingPbr = testCase.requiresPbrTextures && !scene.HasPbrTextures();
+
+		if (missingAsset || missingPbr)
 		{
 			ys::GoldenResult skipped;
 			skipped.name = testCase.name;
 			skipped.passed = true;          // 판정 대상이 아니다
 			skipped.created = true;         // 리포트에서 CREATED와 같은 칸에 표시
-			skipped.message = "에셋이 없어 건너뜀 : " + scene.AssetError();
+			skipped.message = missingPbr
+				? "PBR 텍스처가 없어 건너뜀"
+				: "에셋이 없어 건너뜀 : " + scene.AssetError();
 			results.push_back(skipped);
 			continue;
 		}
@@ -385,8 +448,12 @@ int RunGoldenTests(Device& device,
 
 		const std::wstring caseNameW(testCase.name, testCase.name + strlen(testCase.name));
 
+		// 저장소 밖 파일에 의존하는 케이스는 기준 이미지도 저장소 밖에 둔다.
+		// 모델이든 텍스처든 마찬가지다.
+		const bool machineLocal = testCase.requiresAsset || testCase.requiresPbrTextures;
+
 		const std::wstring goldenPath =
-			(testCase.requiresAsset ? assetGoldenDir : goldenDir) + L"\\" + caseNameW + L".png";
+			(machineLocal ? assetGoldenDir : goldenDir) + L"\\" + caseNameW + L".png";
 
 		if (options.update)
 		{

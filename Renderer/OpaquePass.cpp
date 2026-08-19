@@ -89,6 +89,11 @@ namespace ys
 		return StateCache::BlendOpaque();
 	}
 
+	bool OpaquePass::Accepts(const Material& material) const
+	{
+		return !material.IsPbr();
+	}
+
 	void OpaquePass::BuildDrawOrder(std::vector<const RenderItem*>& out) const
 	{
 		out.clear();
@@ -96,6 +101,7 @@ namespace ys
 
 		for (const RenderItem& item : m_Frame->Items(Layer()))
 		{
+			if (item.material && !Accepts(*item.material)) continue;
 			out.push_back(&item);
 		}
 	}
@@ -170,6 +176,8 @@ namespace ys
 			dst.attenuation1 = src.attenuation1;
 			dst.attenuation2 = src.attenuation2;
 
+			dst.strength = src.strength;
+
 			dst.type = static_cast<uint32_t>(src.type);
 			dst.diffuseOn = src.diffuseOn ? 1u : 0u;
 			dst.specularOn = src.specularOn ? 1u : 0u;
@@ -221,7 +229,15 @@ namespace ys
 		cb.hasNormalMap = material.HasNormalMap() ? 1u : 0u;
 		cb.hasSpecularMap = material.HasSpecularMap() ? 1u : 0u;
 		cb.depthBias = material.depthBias;      // E4 — 머티리얼마다 다른 값
-		cb._pad0[0] = cb._pad0[1] = 0.0f;
+
+		// PBR (사다리 7번). BlinnPhong 셰이더는 이 필드를 선언하지 않으므로
+		// 값이 들어가 있어도 무해하다. 레이아웃을 하나로 유지하는 값이다.
+		cb.metallic = material.metallic;
+		cb.roughness = material.roughness;
+		cb.specularParam = material.specularParam;
+		cb.hasMetallicMap = material.HasMetallicMap() ? 1u : 0u;
+		cb.hasRoughnessMap = material.HasRoughnessMap() ? 1u : 0u;
+		cb.hasAOMap = material.HasAOMap() ? 1u : 0u;
 
 		dxdc->UpdateSubresource(m_CBPerMaterial.Get(), 0, nullptr, &cb, 0, 0);
 
@@ -234,7 +250,19 @@ namespace ys
 			material.specularTexture,
 		};
 
-		dxdc->PSSetShaderResources(0, _countof(srvs), srvs);
+		dxdc->PSSetShaderResources(TEX_Diffuse, _countof(srvs), srvs);
+
+		// PBR 텍스처는 슬롯 4~6. **3번을 건너뛰는 것이 중요하다** —
+		// 거기에는 파이프라인이 물린 그림자 맵이 있고, 0~6을 한 번에 쓰면
+		// 머티리얼이 그걸 널로 덮어 그림자가 조용히 사라진다.
+		ID3D11ShaderResourceView* const pbrSrvs[] =
+		{
+			material.metallicTexture,
+			material.roughnessTexture,
+			material.aoTexture,
+		};
+
+		dxdc->PSSetShaderResources(TEX_Metallic, _countof(pbrSrvs), pbrSrvs);
 
 		// 샘플러는 머티리얼이 고른다. 캐시가 중복 바인딩을 걸러준다.
 		const size_t mode = static_cast<size_t>(material.samplerMode);

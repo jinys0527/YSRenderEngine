@@ -64,6 +64,11 @@ namespace ys
 		float               attenuation1 = 0.0f;
 		float               attenuation2 = 0.0f;
 
+		// 라디언스에 곱하는 강도 (F6). 원본 g_DirLit.Strength 에 대응한다.
+		// 색(diffuse)과 밝기를 나눠 두면 색은 sRGB 감각으로 고르고 밝기만
+		// 1을 넘길 수 있다. 기본값 1.0이면 사다리 1~6 결과가 바뀌지 않는다.
+		float               strength = 1.0f;
+
 		bool                diffuseOn = true;
 		bool                specularOn = true;
 	};

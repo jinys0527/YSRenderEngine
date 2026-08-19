@@ -29,10 +29,23 @@ namespace
 	}
 
 	// UV 구. 노말 보간을 보려면 곡면이 필요하다.
+	//
+	// 탄젠트도 같이 만든다. **처음에는 빼먹었고, 사다리 7번에서 이 구에
+	// 노말맵을 붙이자 표면이 NaN으로 죽었다.** 탄젠트 버퍼가 없으면
+	// 입력 레이아웃이 0을 읽어 TBN이 퇴화하고, normalize(0)이 NaN이 된다.
+	// 사다리 3번까지는 에셋 모델만 노말맵을 써서 드러나지 않았다.
+	//
+	// UV 구는 탄젠트가 해석적으로 나온다 — u가 theta 방향이므로
+	//   T = d(pos)/d(theta) 를 정규화하면 (-sin(theta), 0, cos(theta)) 다.
+	// (반지름과 sin(phi)는 스케일이라 정규화하면 사라진다)
+	//
+	// handedness 는 +1이다. 검산하면 cross(N, T) 가 d(pos)/d(phi) 와
+	// 정확히 같은 벡터가 나오고, 그게 v 증가 방향이다.
 	void BuildSphere(uint32_t slices, uint32_t stacks, float radius,
 	                 std::vector<ys::Mesh::Position>& positions,
 	                 std::vector<ys::Mesh::Normal>& normals,
 	                 std::vector<ys::Mesh::UV>& uvs,
+	                 std::vector<ys::Mesh::Tangent>& tangents,
 	                 std::vector<uint32_t>& indices)
 	{
 		constexpr float kPi = 3.14159265358979323846f;
@@ -54,6 +67,7 @@ namespace
 				positions.push_back({ nx * radius, ny * radius, nz * radius });
 				normals.push_back({ nx, ny, nz });
 				uvs.push_back({ u, v });
+				tangents.push_back({ -sinf(theta), 0.0f, cosf(theta), 1.0f });
 			}
 		}
 
@@ -161,9 +175,10 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 		std::vector<ys::Mesh::Position> positions;
 		std::vector<ys::Mesh::Normal>   normals;
 		std::vector<ys::Mesh::UV>       uvs;
+		std::vector<ys::Mesh::Tangent>  tangents;
 		std::vector<uint32_t>           indices;
 
-		BuildSphere(32, 24, 1.0f, positions, normals, uvs, indices);
+		BuildSphere(32, 24, 1.0f, positions, normals, uvs, tangents, indices);
 
 		m_Sphere = std::make_unique<ys::Mesh>();
 		m_Sphere->SetName("sphere");
@@ -176,6 +191,12 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 			normals.data(), sizeof(ys::Mesh::Normal), count))) return E_FAIL;
 		if (FAILED(m_Sphere->CreateStream(device, ys::VertexStream::UV,
 			uvs.data(), sizeof(ys::Mesh::UV), count))) return E_FAIL;
+
+		// 탄젠트가 없으면 노말맵이 붙는 순간 TBN이 퇴화해 NaN이 된다.
+		// 사다리 7번에서 실제로 겪었다 (BuildSphere 주석 참고).
+		if (FAILED(m_Sphere->CreateStream(device, ys::VertexStream::Tangent,
+			tangents.data(), sizeof(ys::Mesh::Tangent), count))) return E_FAIL;
+
 		if (FAILED(m_Sphere->CreateIndices(device, indices.data(),
 			static_cast<uint32_t>(indices.size())))) return E_FAIL;
 
@@ -252,6 +273,27 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 	m_SphereMaterial.diffuseTexture = m_Grid.GetSRV();
 	m_SphereMaterial.samplerMode = ys::SamplerMode::Linear;
 	m_SphereMaterial.depthBias = 0.0004f;   // E4 — 바닥보다 작다
+
+	//------------------------------------------------------------------
+	// PBR 머티리얼 (사다리 7번)
+	//
+	// 같은 절차적 구를 쓰고 머티리얼만 다르다 (F7). 셰이딩 모델 플래그가
+	// PbrPass 로 보내는 유일한 표식이다 (F2).
+	//------------------------------------------------------------------
+	m_PbrMaterial.name = "pbr_sphere";
+	m_PbrMaterial.shadingModel = ys::ShadingModel::Pbr;
+
+	// PBR 에서 diffuse 는 baseColor 틴트다. 텍스처가 없을 때 이 색이 쓰인다.
+	m_PbrMaterial.diffuse = SrgbColor(0.95f, 0.78f, 0.35f);   // 금빛
+	m_PbrMaterial.ambient = SrgbColor(1.0f, 1.0f, 1.0f);
+	m_PbrMaterial.samplerMode = ys::SamplerMode::Linear;
+	m_PbrMaterial.depthBias = 0.0004f;
+
+	// 기본은 금속. 환경 반사가 상수뿐이라 (F3) 금속이 제일 아쉬운 조건이고,
+	// 그래서 기본값으로 두어 그 한계가 골든에 남게 한다.
+	m_PbrMaterial.metallic = 1.0f;
+	m_PbrMaterial.roughness = 0.3f;
+	m_PbrMaterial.specularParam = 0.5f;      // UE 기본값. 유전체 F0 = 0.04
 
 	// 세 줄이 텍스처만 같고 샘플러가 다르다. 왼쪽부터 Point / Linear / Aniso.
 	const ys::SamplerMode modes[kFloorStrips] =
@@ -355,6 +397,17 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 	                        static_cast<float>(width) / static_cast<float>(height),
 	                        0.1f, 100.0f);
 
+	// PBR 구 전용 카메라. 구(반지름 1)를 화면 높이의 대부분으로 채운다.
+	//
+	// 절차적 씬 카메라를 그대로 쓰면 구가 화면의 1/4 정도밖에 안 된다.
+	// 그러면 거칠기에 따른 하이라이트 폭 변화나 노말맵 디테일이 몇 픽셀로
+	// 눌려 골든 이미지가 차이를 못 담는다. 실제로 노말맵 on/off 차이가
+	// 0.23%까지 내려갔다 — 효과가 없는 게 아니라 화면에 안 담긴 것이었다.
+	m_PbrCamera.LookAt({ 0.0f, 0.35f, -3.0f }, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f });
+	m_PbrCamera.SetPerspective(XM_PIDIV4,
+	                           static_cast<float>(width) / static_cast<float>(height),
+	                           0.1f, 100.0f);
+
 	return S_OK;
 }
 
@@ -434,6 +487,88 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 	// 계층이 있어서(Dwarf는 인스턴스 6개) 원점에 그냥 놓으면 부위가
 	// 겹쳐 보인다.
 	//------------------------------------------------------------------
+	//------------------------------------------------------------------
+	// PBR 구만 보여주는 모드 (사다리 7번)
+	//
+	// 절차적 씬을 감추는 이유 : 조명식이 다른 물체가 한 화면에 섞이면
+	// "이 차이가 PBR 때문인가 머티리얼 때문인가"를 가릴 수 없다.
+	// 사다리 1번에서 텍스처를 끄고 음영만 본 것과 같은 이유다.
+	//------------------------------------------------------------------
+	if (m_PbrOnly)
+	{
+		m_PbrCamera.Fill(out.camera);
+
+		out.shadow.enabled = false;   // 바닥이 없으니 받을 면이 없다
+
+		// 라이트를 PBR에 맞게 다시 잡는다.
+		//
+		// **strength 를 여기서 처음 쓴다 (F6).** PBR의 스페큘러 로브는
+		// 거칠기가 낮으면 매우 좁고 밝아서, 색을 1 이하로 유지한 채
+		// 밝기만 올릴 수단이 필요하다. Blinn-Phong 쪽은 strength 1.0
+		// 기본값이라 사다리 1~6 결과가 바뀌지 않는다.
+		out.lights.clear();
+		out.globalAmbient = SrgbColor(0.10f, 0.11f, 0.14f);
+
+		ys::LightData key;
+		key.type = ys::LightType::Directional;
+		key.direction = { -0.5f, -0.6f, 0.62f };
+		key.diffuse = SrgbColor(1.0f, 0.96f, 0.90f);
+		key.ambient = SrgbColor(0.12f, 0.13f, 0.16f);
+		key.specular = SrgbColor(1.0f, 1.0f, 1.0f);
+		key.strength = 3.0f;
+		out.lights.push_back(key);
+
+		ys::LightData fill;
+		fill.type = ys::LightType::Point;
+		fill.position = { -2.2f, 1.0f, -2.0f };
+		fill.diffuse = SrgbColor(0.35f, 0.55f, 1.0f);
+		fill.ambient = { 0.0f, 0.0f, 0.0f, 1.0f };
+		fill.range = 12.0f;
+		fill.attenuation0 = 1.0f;
+		fill.attenuation1 = 0.15f;
+		fill.attenuation2 = 0.03f;
+		fill.strength = 4.0f;
+		out.lights.push_back(fill);
+
+		out.camera.exposure = 1.0f;
+
+		m_FrameMaterials.clear();
+		m_FrameMaterials.reserve(1);
+
+		ys::Material material = m_PbrMaterial;
+
+		if (m_PbrTexturesEnabled && m_HasPbrTextures)
+		{
+			material.diffuseTexture = m_PbrAlbedoTex.GetSRV();
+			material.metallicTexture = m_PbrMetallicTex.GetSRV();
+			material.roughnessTexture = m_PbrRoughnessTex.GetSRV();
+			material.aoTexture = m_PbrAOTex.GetSRV();
+
+			// 텍스처가 baseColor를 정하므로 틴트는 흰색으로 둔다.
+			material.diffuse = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+			if (m_NormalMapEnabled) material.normalTexture = m_PbrNormalTex.GetSRV();
+		}
+		else
+		{
+			// 텍스처 없이 상수 metallic/roughness 로 돈다.
+			// 이 경로가 있어야 저장소에 커밋 가능한 골든이 나온다 (C4).
+			material.metallic = m_PbrMetallic;
+			material.roughness = m_PbrRoughnessValue;
+		}
+
+		m_FrameMaterials.push_back(material);
+
+		ys::RenderItem sphere;
+		sphere.mesh = m_Sphere.get();
+		sphere.material = &m_FrameMaterials.back();
+		sphere.subsetIndex = 0;
+		XMStoreFloat4x4(&sphere.world, XMMatrixIdentity());
+		opaque.push_back(sphere);
+
+		return;
+	}
+
 	if (m_AssetOnly && m_AssetModel.IsValid())
 	{
 		m_AssetCamera.Fill(out.camera);
@@ -555,6 +690,25 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 		}
 	}
 
+}
+
+bool DemoScene::LoadPbrTextures(Device& device, const std::wstring& assetRoot)
+{
+	// Data/PBR/Sphere 에서 에셋 루트로 복사해 둔 것들이다 (F5 — 분리 3장).
+	const std::wstring dir = assetRoot + L"\\PbrSphere\\";
+
+	// baseColor 만 sRGB 다. metallic / roughness / AO / normal 은
+	// **색이 아니라 데이터**라 sRGB로 디코드하면 값이 왜곡된다.
+	// 사다리 3번에서 노말맵에 대해 같은 판단을 했다 (설계 노트 8.5).
+	const bool ok =
+		SUCCEEDED(m_PbrAlbedoTex.LoadFromFile(device, (dir + L"sphere_Base_Color.png").c_str(), true)) &&
+		SUCCEEDED(m_PbrNormalTex.LoadFromFile(device, (dir + L"sphere_Normal.png").c_str(), false)) &&
+		SUCCEEDED(m_PbrMetallicTex.LoadFromFile(device, (dir + L"sphere_Metallic.png").c_str(), false)) &&
+		SUCCEEDED(m_PbrRoughnessTex.LoadFromFile(device, (dir + L"sphere_Roughness.png").c_str(), false)) &&
+		SUCCEEDED(m_PbrAOTex.LoadFromFile(device, (dir + L"sphere_Mixed_AO.png").c_str(), false));
+
+	m_HasPbrTextures = ok;
+	return ok;
 }
 
 bool DemoScene::LoadAssetModel(Device& device, const std::wstring& assetRoot,

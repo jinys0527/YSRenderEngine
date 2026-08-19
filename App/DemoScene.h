@@ -55,6 +55,29 @@ public:
 	// 사다리 4번 검증용. 반투명 패널을 씬에 넣는다.
 	void SetTransparentEnabled(bool enabled) { m_TransparentEnabled = enabled; }
 
+	//------------------------------------------------------------------
+	// PBR (사다리 7번)
+	//------------------------------------------------------------------
+
+	// PBR 텍스처를 로드한다. 저장소 밖 경로라 실패해도 씬은 그대로 돈다 —
+	// 그때는 상수 metallic/roughness 로 돌아 절차적 케이스가 유지된다.
+	bool LoadPbrTextures(Device& device, const std::wstring& assetRoot);
+	bool HasPbrTextures() const { return m_HasPbrTextures; }
+
+	// PBR 구만 보여준다. 조명식 차이를 보려면 화면에 그것만 있어야 한다.
+	void SetPbrOnly(bool pbrOnly) { m_PbrOnly = pbrOnly; }
+
+	// 텍스처를 끄면 상수 metallic/roughness 로 돈다.
+	// 텍스처가 저장소 밖이라, 이 토글이 있어야 커밋 가능한 골든이 나온다.
+	void SetPbrTexturesEnabled(bool enabled) { m_PbrTexturesEnabled = enabled; }
+
+	// 텍스처를 끈 상태에서 쓰는 상수값. BRDF 파라미터의 효과를 직접 본다.
+	void SetPbrParams(float metallic, float roughness)
+	{
+		m_PbrMetallic = metallic;
+		m_PbrRoughnessValue = roughness;
+	}
+
 	// 케이스 사이에 토글이 새지 않게 기본값으로 되돌린다.
 	//
 	// 골든 러너는 한 프로세스에서 케이스를 이어 돌린다. 케이스가 자기가
@@ -72,6 +95,10 @@ public:
 		m_ShadowBiasScale = 1.0f;
 		m_ShadowRadiusXY = 6.0f;
 		m_ShadowRadiusZ = 20.0f;
+		m_PbrOnly = false;
+		m_PbrTexturesEnabled = true;
+		m_PbrMetallic = 1.0f;
+		m_PbrRoughnessValue = 0.3f;
 	}
 
 	// 그림자 토글들 (사다리 6번).
@@ -110,7 +137,22 @@ private:
 
 	ys::Material m_SphereMaterial;
 
+	// PBR (사다리 7번). 절차적 구를 그대로 쓰고 머티리얼만 다르다 (F7).
+	// 텍스처는 Data/PBR/Sphere 에서 온 것이라 저장소 밖이다 —
+	// 없으면 상수 metallic/roughness 로 돈다.
+	ys::Material m_PbrMaterial;
+	ys::Texture  m_PbrAlbedoTex;
+	ys::Texture  m_PbrNormalTex;
+	ys::Texture  m_PbrMetallicTex;
+	ys::Texture  m_PbrRoughnessTex;
+	ys::Texture  m_PbrAOTex;
+	bool         m_HasPbrTextures = false;
+
 	ys::Camera m_Camera;
+
+	// PBR 구는 화면 가운데 크게 잡는다. 절차적 씬 카메라는 바닥을 담기 위해
+	// 멀찍이 물러나 있어서, 그대로 쓰면 구가 작아 BRDF 차이가 안 보인다.
+	ys::Camera m_PbrCamera;
 
 	bool m_TexturesEnabled = true;
 	bool m_AssetOnly = false;
@@ -121,6 +163,10 @@ private:
 	float m_ShadowBiasScale = 1.0f;
 	float m_ShadowRadiusXY = 6.0f;
 	float m_ShadowRadiusZ = 20.0f;
+	bool  m_PbrOnly = false;
+	bool  m_PbrTexturesEnabled = true;
+	float m_PbrMetallic = 1.0f;
+	float m_PbrRoughnessValue = 0.3f;
 
 	// Triworld 에셋. 저장소 밖 경로라 없을 수 있다.
 	ys::AssetLoader m_AssetLoader;

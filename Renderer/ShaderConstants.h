@@ -57,7 +57,10 @@ namespace ys
 		uint32_t type;
 		uint32_t diffuseOn;
 		uint32_t specularOn;
-		uint32_t _pad0;
+
+		// 라디언스에 곱하는 강도 (F6). 원본 g_DirLit.Strength 에 대응한다.
+		// 색과 밝기를 나눠 두면 색은 sRGB 감각으로 고르고 밝기만 1을 넘길 수 있다.
+		float strength;
 	};
 
 	constexpr uint32_t kMaxLights = 2;   // Directional + Point. 원본과 동일
@@ -86,7 +89,19 @@ namespace ys
 		// 여기서는 머티리얼마다 따로 둔다 (E4) — 근거는 설계 노트 10.4.
 		float    depthBias;
 
-		float    _pad0[2];
+		// PBR (사다리 7번). BlinnPhong 셰이더는 이 필드를 읽지 않는다.
+		//
+		// 상수 버퍼를 하나로 유지하는 이유 : 두 패스가 같은 b3 레이아웃을 쓰면
+		// UploadMaterial 을 공유할 수 있다. PBR 전용 CB를 따로 두면 드로우마다
+		// 어느 쪽을 올릴지 갈라야 하고, 그게 2.5의 "호출 횟수를 줄인다"와
+		// 반대로 간다. 지금 크기는 112바이트로 상수 버퍼 하나에 충분히 들어간다.
+		float    metallic;
+		float    roughness;
+
+		float    specularParam;
+		uint32_t hasMetallicMap;
+		uint32_t hasRoughnessMap;
+		uint32_t hasAOMap;
 	};
 
 	// 그림자. 프레임당 1회. ShadowPass가 계산해서 채운다.
@@ -117,10 +132,15 @@ namespace ys
 	// 이유는 없다 — 셰이더도 같이 옮기기 때문이다.
 	enum TextureSlot : uint32_t
 	{
-		TEX_Diffuse = 0,
+		TEX_Diffuse = 0,       // PBR 에서는 baseColor(albedo)
 		TEX_Normal = 1,
 		TEX_Specular = 2,
-		TEX_ShadowMap = 3,
+		TEX_ShadowMap = 3,     // 머티리얼이 아니라 패스가 물린다
+
+		// PBR 전용. 분리된 3장으로 받는다 (F5 — 원본 방식).
+		TEX_Metallic = 4,
+		TEX_Roughness = 5,
+		TEX_AO = 6,
 	};
 
 	// 샘플러 슬롯. s0는 머티리얼이 고른다 (Point/Linear/Aniso).

@@ -79,6 +79,11 @@ namespace ys
 		// 그릴 순서를 정한다. 기본은 프레임 서술에 담긴 순서 그대로.
 		virtual void BuildDrawOrder(std::vector<const RenderItem*>& out) const;
 
+		// 이 패스가 그릴 머티리얼인가 (F2).
+		// OpaquePass 는 BlinnPhong 만, PbrPass 는 Pbr 만 집는다.
+		// 두 패스가 같은 Opaque 레이어를 훑되 서로 겹치지 않는다.
+		virtual bool Accepts(const Material& material) const;
+
 		// 이 패스가 쓸 상태. Init 에서 캐시에 요청한다.
 		virtual D3D11_DEPTH_STENCIL_DESC DepthDesc() const;
 		virtual D3D11_BLEND_DESC         BlendDesc() const;
