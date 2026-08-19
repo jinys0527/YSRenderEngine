@@ -82,7 +82,10 @@ namespace ys
 		const Material* m_LastMaterial = nullptr;
 		ID3D11SamplerState* m_LastSampler = nullptr;
 
-		float    m_ClearColor[4] = { 0.10f, 0.10f, 0.20f, 1.0f };
+		// 선형 공간 값이다. sRGB로 (0.10, 0.10, 0.20) 처럼 보이길 원하면
+		// 저작 쪽에서 변환해서 넘겨야 한다 (DemoScene::SrgbColor).
+		// 여기 값은 그 변환을 거친 어두운 남색이다.
+		float    m_ClearColor[4] = { 0.0100f, 0.0100f, 0.0331f, 1.0f };
 		uint32_t m_LastDrawCalls = 0;
 	};
 }

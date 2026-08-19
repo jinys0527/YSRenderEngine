@@ -86,17 +86,17 @@
   <ItemGroup>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="DemoPasses.cpp" />
+
     <ClCompile Include="DemoScene.cpp" />
     <ClCompile Include="GoldenRunner.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Shaders\Triangle.hlsl" />
-    <None Include="Shaders\Blit.hlsl" />
+    <None Include="Shaders\Opaque.hlsl" />
+    <None Include="Shaders\Tonemap.hlsl" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="DemoPasses.h" />
+
     <ClInclude Include="DemoScene.h" />
     <ClInclude Include="GoldenRunner.h" />
   </ItemGroup>

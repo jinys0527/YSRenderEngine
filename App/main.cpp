@@ -12,7 +12,7 @@
 #include "StateCache.h"
 #include "ResourceRegistry.h"
 
-#include "DemoPasses.h"
+#include "TonemapPass.h"
 #include "DemoScene.h"
 #include "OpaquePass.h"
 #include "GoldenRunner.h"
@@ -150,20 +150,21 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	// 패스 구성
 	//-------------------------------------------------------------
 	auto opaquePass = std::make_unique<ys::OpaquePass>(sceneColor, sceneDepth);
-	auto blitPass   = std::make_unique<BlitPass>(sceneColor, backbuffer);
+	auto tonemapPass = std::make_unique<ys::TonemapPass>(sceneColor, backbuffer);
 
 	if (FAILED(opaquePass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
-	    FAILED(blitPass->Init(device, states)))
+	    FAILED(tonemapPass->Init(device, states, L"..\\..\\App\\Shaders\\Tonemap.hlsl")))
 	{
 		MessageBoxW(hwnd, L"셰이더 로드 실패", L"YSRenderEngine", MB_OK | MB_ICONERROR);
 		return 0;
 	}
 
 	ys::OpaquePass* opaque = opaquePass.get();
+	ys::TonemapPass* tonemap = tonemapPass.get();
 
 	ys::RenderPipeline pipeline;
 	pipeline.AddPass(std::move(opaquePass));
-	pipeline.AddPass(std::move(blitPass));
+	pipeline.AddPass(std::move(tonemapPass));
 
 	// Triworld 에셋 로드 시도. 저장소 밖 경로라 없을 수 있고,
 	// 없어도 절차적 씬은 그대로 돈다 (C4 — 케이스 분리).
@@ -193,6 +194,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	ys::FrameData frameData;
 	scene.BuildFrame(frameData);
 	opaque->SetFrameData(&frameData);
+	tonemap->SetFrameData(&frameData);
 
 	// 의존성 검증. 쓰지 않은 리소스를 읽거나, 같은 리소스를 읽으면서
 	// 동시에 쓰면 여기서 걸린다.

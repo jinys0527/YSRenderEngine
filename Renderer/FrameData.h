@@ -27,6 +27,16 @@ namespace ys
 		DirectX::XMFLOAT3   position{ 0.0f, 0.0f, 0.0f };
 		float               nearZ = 1.0f;
 		float               farZ = 1000.0f;
+
+		// 톤매핑 전에 곱하는 노출값. 씬이 정한다.
+		//
+		// 자동 노출로 하지 않는 이유 : 시간적 누적이라 프레임마다 값이 바뀌고
+		// 수렴에 시간이 걸린다. 골든 이미지가 결정적이지 않게 된다.
+		// 필요해지면 App이 값을 계산해 여기 넣으면 되고 렌더러는 안 바뀐다.
+		//
+		// 카메라에 두는 이유 : 4QEngine CameraContext에 이미 exposure가 있다.
+		// 결과물 B에서 그쪽 FrameData를 받으면 그대로 이어진다.
+		float               exposure = 1.0f;
 	};
 
 	// Triworld의 LIGHT 구조를 옮긴 것. 조명식을 그대로 유지해야

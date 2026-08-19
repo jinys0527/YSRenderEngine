@@ -8,6 +8,26 @@ using namespace DirectX;
 
 namespace
 {
+	// 저작한 색을 선형 공간으로 옮긴다.
+	//
+	// 조명 계산은 선형 공간에서 하고 출력에서 sRGB로 인코딩한다.
+	// 그런데 사람이 "이 색으로 보이길 원한다"고 고르는 값은 sRGB 기준이다.
+	// 그걸 그대로 선형 값으로 쓰면 화면이 밝아진다.
+	//
+	// 실제로 그 실수를 했다 — 감마 인코딩이 없던 동안 색을 "보기 좋게"
+	// 골라놨고, 인코딩을 넣자 전부 하얗게 떴다. 텍스처는 _SRGB 포맷이라
+	// 하드웨어가 알아서 변환해주는데 상수 색만 빠져 있었던 것이다.
+	float SrgbToLinear(float c)
+	{
+		return (c <= 0.04045f) ? (c / 12.92f)
+		                       : powf((c + 0.055f) / 1.055f, 2.4f);
+	}
+
+	DirectX::XMFLOAT4 SrgbColor(float r, float g, float b, float a = 1.0f)
+	{
+		return { SrgbToLinear(r), SrgbToLinear(g), SrgbToLinear(b), a };
+	}
+
 	// UV 구. 노말 보간을 보려면 곡면이 필요하다.
 	void BuildSphere(uint32_t slices, uint32_t stacks, float radius,
 	                 std::vector<ys::Mesh::Position>& positions,
@@ -225,9 +245,9 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 	// 머티리얼
 	//------------------------------------------------------------------
 	m_SphereMaterial.name = "sphere";
-	m_SphereMaterial.diffuse = { 0.85f, 0.30f, 0.25f, 1.0f };
-	m_SphereMaterial.ambient = { 0.85f, 0.30f, 0.25f, 1.0f };
-	m_SphereMaterial.specular = { 1.0f, 1.0f, 1.0f, 1.0f };
+	m_SphereMaterial.diffuse = SrgbColor(0.85f, 0.30f, 0.25f);
+	m_SphereMaterial.ambient = SrgbColor(0.85f, 0.30f, 0.25f);
+	m_SphereMaterial.specular = SrgbColor(1.0f, 1.0f, 1.0f);
 	m_SphereMaterial.power = 32.0f;
 	m_SphereMaterial.diffuseTexture = m_Grid.GetSRV();
 	m_SphereMaterial.samplerMode = ys::SamplerMode::Linear;
@@ -245,9 +265,9 @@ HRESULT DemoScene::Init(Device& device, uint32_t width, uint32_t height)
 	for (int i = 0; i < kFloorStrips; ++i)
 	{
 		m_FloorMaterial[i].name = modeNames[i];
-		m_FloorMaterial[i].diffuse = { 1.0f, 1.0f, 1.0f, 1.0f };
-		m_FloorMaterial[i].ambient = { 1.0f, 1.0f, 1.0f, 1.0f };
-		m_FloorMaterial[i].specular = { 0.15f, 0.15f, 0.15f, 1.0f };
+		m_FloorMaterial[i].diffuse = SrgbColor(1.0f, 1.0f, 1.0f);
+		m_FloorMaterial[i].ambient = SrgbColor(1.0f, 1.0f, 1.0f);
+		m_FloorMaterial[i].specular = SrgbColor(0.15f, 0.15f, 0.15f);
 		m_FloorMaterial[i].power = 8.0f;
 		m_FloorMaterial[i].diffuseTexture = m_Checker.GetSRV();
 		m_FloorMaterial[i].samplerMode = modes[i];
@@ -269,22 +289,27 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 	out.Clear();
 
 	m_Camera.Fill(out.camera);
-	out.globalAmbient = { 0.08f, 0.08f, 0.10f, 1.0f };
+
+	// 노출은 씬이 정한다 (D3). 자동 노출은 시간적 누적이라 골든이 깨진다.
+	// 절차적 씬은 조명이 밝게 잡혀 있어 조금 내린다.
+	out.camera.exposure = 1.0f;
+
+	out.globalAmbient = SrgbColor(0.08f, 0.08f, 0.10f);
 
 	// 방향광 하나. 사다리 1번의 확인 대상이다.
 	ys::LightData dir;
 	dir.type = ys::LightType::Directional;
 	dir.direction = { -0.5f, -1.0f, 0.4f };
-	dir.diffuse = { 1.0f, 0.97f, 0.90f, 1.0f };
-	dir.ambient = { 0.15f, 0.15f, 0.18f, 1.0f };
-	dir.specular = { 1.0f, 1.0f, 1.0f, 1.0f };
+	dir.diffuse = SrgbColor(1.0f, 0.97f, 0.90f);
+	dir.ambient = SrgbColor(0.15f, 0.15f, 0.18f);
+	dir.specular = SrgbColor(1.0f, 1.0f, 1.0f);
 	out.lights.push_back(dir);
 
 	// 점광 하나. 감쇠식을 같이 확인한다.
 	ys::LightData point;
 	point.type = ys::LightType::Point;
 	point.position = { -2.5f, 1.5f, -1.5f };
-	point.diffuse = { 0.30f, 0.55f, 1.0f, 1.0f };
+	point.diffuse = SrgbColor(0.30f, 0.55f, 1.0f);
 	point.ambient = { 0.0f, 0.0f, 0.0f, 1.0f };
 	point.range = 12.0f;
 	point.attenuation0 = 1.0f;
@@ -326,15 +351,18 @@ void DemoScene::BuildFrame(ys::FrameData& out) const
 		//
 		// 근본 해결은 톤매핑이다(계획서 3장 Must, 설계 노트 6.1).
 		// 지금은 조명을 모델 규모에 맞추는 것으로 둔다.
+		// 노출은 씬이 정한다 (D3). 모델 규모가 절차적 씬과 달라 값이 다르다.
+		out.camera.exposure = 1.0f;
+
 		out.lights.clear();
-		out.globalAmbient = { 0.06f, 0.06f, 0.08f, 1.0f };
+		out.globalAmbient = SrgbColor(0.06f, 0.06f, 0.08f);
 
 		ys::LightData key;
 		key.type = ys::LightType::Directional;
 		key.direction = { -0.45f, -0.75f, 0.5f };
-		key.diffuse = { 0.85f, 0.83f, 0.78f, 1.0f };
-		key.ambient = { 0.18f, 0.19f, 0.22f, 1.0f };
-		key.specular = { 0.35f, 0.35f, 0.35f, 1.0f };
+		key.diffuse = SrgbColor(0.85f, 0.83f, 0.78f);
+		key.ambient = SrgbColor(0.18f, 0.19f, 0.22f);
+		key.specular = SrgbColor(0.35f, 0.35f, 0.35f);
 		out.lights.push_back(key);
 
 		const auto& subsets = m_AssetModel.mesh->GetSubsets();
