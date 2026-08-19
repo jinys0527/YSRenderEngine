@@ -16,6 +16,7 @@
 #include "FrameData.h"
 #include "Material.h"
 #include "Mesh.h"
+#include "Texture.h"
 
 class Device;
 
@@ -28,12 +29,32 @@ public:
 	// (골든 이미지가 성립하려면 그래야 한다).
 	void BuildFrame(ys::FrameData& out) const;
 
+	// 골든 케이스가 사다리 단계를 나눠 찍기 위해 쓴다.
+	// 1번 Lighting은 텍스처 없이, 2번 TextureMapping은 텍스처를 켜고 찍는다.
+	void SetTexturesEnabled(bool enabled) { m_TexturesEnabled = enabled; }
+
 private:
 	std::unique_ptr<ys::Mesh> m_Sphere;
-	std::unique_ptr<ys::Mesh> m_Floor;
+
+	// 바닥을 세 줄로 나눈다. 같은 텍스처를 Point / Linear / Anisotropic
+	// 으로 각각 샘플링해서 차이를 한 화면에서 보게 하려는 것이다.
+	// 사다리 2번이 확인해야 하는 게 바로 이 차이다.
+	static constexpr int kFloorStrips = 3;
+	std::unique_ptr<ys::Mesh> m_FloorStrip[kFloorStrips];
+	ys::Material              m_FloorMaterial[kFloorStrips];
+
+	// 절차적으로 만든다. 에셋 파일에 기대지 않아야 골든 이미지가
+	// 어느 머신에서든 같은 입력으로 시작한다.
+	ys::Texture m_Checker;
+	ys::Texture m_Grid;
 
 	ys::Material m_SphereMaterial;
-	ys::Material m_FloorMaterial;
 
 	ys::Camera m_Camera;
+
+	bool m_TexturesEnabled = true;
+
+	// 프레임마다 만들어지는 머티리얼 사본. RenderItem이 포인터로 가리키므로
+	// 프레임이 끝날 때까지 살아 있어야 한다.
+	mutable std::vector<ys::Material> m_FrameMaterials;
 };

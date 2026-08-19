@@ -156,23 +156,21 @@ float4 PSMain(VSOut i) : SV_TARGET
 {
 	float3 N = normalize(i.viewNrm);
 
-	float3 albedo = g_MtrlDiffuse.rgb;
+	// 확산광 + 앰비언트를 머티리얼 파라미터까지 포함해 먼저 구하고,
+	// 거기에 텍스처를 곱한다. Triworld의 합성 순서와 같다.
+	// 정반사는 표면색과 무관하므로 곱하지 않고 더한다.
+	float3 ambient = (g_DirLit.Ambient.rgb + g_GlobalAmbient.rgb) * g_MtrlAmbient.rgb;
+	float3 diffuse = DirectionalDiffuse(N) + PointDiffuse(N, i.viewPos);
+
+	float3 lit = ambient + diffuse;
+
 	if (g_HasTexture)
 	{
-		albedo *= g_DiffuseTex.Sample(g_Sampler, i.uv).rgb;
+		// sRGB 포맷이라 샘플 결과는 이미 선형이다.
+		lit *= g_DiffuseTex.Sample(g_Sampler, i.uv).rgb;
 	}
 
-	float3 ambient = g_DirLit.Ambient.rgb * g_MtrlAmbient.rgb
-	               + g_GlobalAmbient.rgb * g_MtrlAmbient.rgb;
-
-	float3 diffuse = DirectionalDiffuse(N) + PointDiffuse(N, i.viewPos);
 	float3 specular = DirectionalSpecular(N, i.viewPos);
 
-	// 텍스처는 확산광 항에만 곱한다. 원본과 같다.
-	float3 color = ambient * albedo
-	             + diffuse * (g_HasTexture ? albedo / max(g_MtrlDiffuse.rgb, 1e-5f) : 1.0f)
-	             + specular
-	             + g_MtrlEmissive.rgb;
-
-	return float4(saturate(color), g_MtrlAlpha);
+	return float4(saturate(lit + specular + g_MtrlEmissive.rgb), g_MtrlAlpha);
 }

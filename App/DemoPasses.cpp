@@ -2,23 +2,23 @@
 
 #include "Device.h"
 
-HRESULT BlitPass::Init(Device& device)
+HRESULT BlitPass::Init(Device& device, ys::StateCache& states)
 {
+	m_States = &states;
+
 	HRESULT hr = m_VS.Load(device.GetDevice(), L"..\\..\\App\\Shaders\\Blit.hlsl");
 	if (FAILED(hr)) return hr;
 
 	hr = m_PS.Load(device.GetDevice(), L"..\\..\\App\\Shaders\\Blit.hlsl");
 	if (FAILED(hr)) return hr;
 
-	D3D11_SAMPLER_DESC sd{};
-	sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-	sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
-	sd.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
-	sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-	sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
-	sd.MaxLOD = D3D11_FLOAT32_MAX;
+	// 이 패스도 캐시를 거친다. 한 곳이라도 직접 바꾸면 캐시가 실제 상태와
+	// 어긋나서, 패스마다 리셋할 수밖에 없게 된다.
+	m_Sampler = states.GetSampler(ys::StateCache::SamplerLinearClamp());
+	m_DepthOff = states.GetDepthStencil(ys::StateCache::DepthOff());
+	m_BlendOpaque = states.GetBlend(ys::StateCache::BlendOpaque());
 
-	return device.GetDevice()->CreateSamplerState(&sd, m_Sampler.GetAddressOf());
+	return (m_Sampler && m_DepthOff && m_BlendOpaque) ? S_OK : E_FAIL;
 }
 
 void BlitPass::Execute(const ys::PassContext& ctx)
@@ -26,7 +26,12 @@ void BlitPass::Execute(const ys::PassContext& ctx)
 	ID3D11DeviceContext* dxdc = ctx.dxdc;
 
 	// SceneColor는 파이프라인이 슬롯 0에 이미 물려놨다 (Setup의 Read 선언).
-	dxdc->PSSetSamplers(0, 1, m_Sampler.GetAddressOf());
+	if (m_States)
+	{
+		m_States->BindSampler(dxdc, 0, m_Sampler);
+		m_States->BindDepthStencil(dxdc, m_DepthOff);
+		m_States->BindBlend(dxdc, m_BlendOpaque);
+	}
 
 	// 정점 버퍼 없이 SV_VertexID로 풀스크린 삼각형을 만든다.
 	ID3D11Buffer* nullVB = nullptr;

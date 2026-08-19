@@ -15,6 +15,7 @@
 #include "RenderPass.h"
 #include "Shader.h"
 #include "ShaderConstants.h"
+#include "StateCache.h"
 
 class Device;
 
@@ -26,7 +27,7 @@ namespace ys
 		OpaquePass(ResourceHandle color, ResourceHandle depth)
 			: m_Color(color), m_Depth(depth) {}
 
-		HRESULT Init(Device& device, const wchar_t* shaderPath);
+		HRESULT Init(Device& device, StateCache& states, const wchar_t* shaderPath);
 
 		std::string_view Name() const override { return "Opaque"; }
 
@@ -60,10 +61,16 @@ namespace ys
 		VertexShader m_VS;
 		PixelShader  m_PS;
 
-		ComPtr<ID3D11InputLayout>       m_Layout;
-		ComPtr<ID3D11DepthStencilState> m_DepthState;
-		ComPtr<ID3D11RasterizerState>   m_RasterState;
-		ComPtr<ID3D11SamplerState>      m_Sampler;
+		ComPtr<ID3D11InputLayout> m_Layout;
+
+		// 스테이트는 직접 들지 않고 캐시에서 받는다.
+		StateCache*              m_States = nullptr;
+		ID3D11DepthStencilState* m_DepthState = nullptr;
+		ID3D11RasterizerState*   m_RasterState = nullptr;
+		ID3D11BlendState*        m_BlendState = nullptr;
+
+		// 샘플러는 머티리얼이 고른다. 미리 받아 두고 인덱스로 쓴다.
+		ID3D11SamplerState* m_Samplers[3] = {};
 
 		ComPtr<ID3D11Buffer> m_CBPerFrame;
 		ComPtr<ID3D11Buffer> m_CBPerObject;
@@ -73,6 +80,7 @@ namespace ys
 		// 같은 머티리얼이 연속으로 오면 다시 올리지 않는다.
 		// (계획서 8장 "중복 바인딩 제거"의 가장 싼 형태)
 		const Material* m_LastMaterial = nullptr;
+		ID3D11SamplerState* m_LastSampler = nullptr;
 
 		float    m_ClearColor[4] = { 0.10f, 0.10f, 0.20f, 1.0f };
 		uint32_t m_LastDrawCalls = 0;

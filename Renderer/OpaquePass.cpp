@@ -20,8 +20,10 @@ namespace ys
 		}
 	}
 
-	HRESULT OpaquePass::Init(Device& device, const wchar_t* shaderPath)
+	HRESULT OpaquePass::Init(Device& device, StateCache& states, const wchar_t* shaderPath)
 	{
+		m_States = &states;
+
 		ID3D11Device* dev = device.GetDevice();
 
 		HRESULT hr = m_VS.Load(dev, shaderPath);
@@ -42,30 +44,22 @@ namespace ys
 		                              m_Layout.ReleaseAndGetAddressOf());
 		if (FAILED(hr)) return hr;
 
-		D3D11_DEPTH_STENCIL_DESC ds{};
-		ds.DepthEnable = TRUE;
-		ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
-		ds.DepthFunc = D3D11_COMPARISON_LESS;
-		hr = dev->CreateDepthStencilState(&ds, m_DepthState.ReleaseAndGetAddressOf());
-		if (FAILED(hr)) return hr;
+		// 스테이트는 캐시에서 받는다. 같은 서술이면 다른 패스와 공유된다.
+		m_DepthState = states.GetDepthStencil(StateCache::DepthDefault());
+		m_RasterState = states.GetRasterizer(StateCache::RasterSolidBackCull());
+		m_BlendState = states.GetBlend(StateCache::BlendOpaque());
 
-		D3D11_RASTERIZER_DESC rs{};
-		rs.FillMode = D3D11_FILL_SOLID;
-		rs.CullMode = D3D11_CULL_BACK;
-		rs.FrontCounterClockwise = FALSE;
-		rs.DepthClipEnable = TRUE;
-		hr = dev->CreateRasterizerState(&rs, m_RasterState.ReleaseAndGetAddressOf());
-		if (FAILED(hr)) return hr;
+		m_Samplers[static_cast<size_t>(SamplerMode::Point)] =
+			states.GetSampler(StateCache::SamplerPointWrap());
+		m_Samplers[static_cast<size_t>(SamplerMode::Linear)] =
+			states.GetSampler(StateCache::SamplerLinearWrap());
+		m_Samplers[static_cast<size_t>(SamplerMode::Anisotropic)] =
+			states.GetSampler(StateCache::SamplerAnisotropicWrap(16));
 
-		D3D11_SAMPLER_DESC sd{};
-		sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-		sd.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
-		sd.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
-		sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-		sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
-		sd.MaxLOD = D3D11_FLOAT32_MAX;
-		hr = dev->CreateSamplerState(&sd, m_Sampler.ReleaseAndGetAddressOf());
-		if (FAILED(hr)) return hr;
+		if (!m_DepthState || !m_RasterState || !m_BlendState)
+		{
+			return E_FAIL;
+		}
 
 		if (FAILED(device.CreateConstantBuffer(sizeof(cbPerFrame), m_CBPerFrame.ReleaseAndGetAddressOf()))) return E_FAIL;
 		if (FAILED(device.CreateConstantBuffer(sizeof(cbPerObject), m_CBPerObject.ReleaseAndGetAddressOf()))) return E_FAIL;
@@ -150,6 +144,13 @@ namespace ys
 
 		ID3D11ShaderResourceView* srv = material.diffuseTexture;
 		dxdc->PSSetShaderResources(0, 1, &srv);
+
+		// 샘플러는 머티리얼이 고른다. 캐시가 중복 바인딩을 걸러준다.
+		const size_t mode = static_cast<size_t>(material.samplerMode);
+		if (mode < _countof(m_Samplers) && m_States)
+		{
+			m_States->BindSampler(dxdc, 0, m_Samplers[mode]);
+		}
 	}
 
 	void OpaquePass::Execute(const PassContext& ctx)
@@ -163,12 +164,18 @@ namespace ys
 
 		ID3D11DeviceContext* dxdc = ctx.dxdc;
 
+		// 렌더 타겟 전환은 뎁스/래스터/블렌드 상태를 건드리지 않는다.
+		// 모든 상태 변경이 캐시를 거치므로 리셋하지 않아도 어긋나지 않는다.
+		if (m_States)
+		{
+			m_States->BindDepthStencil(dxdc, m_DepthState);
+			m_States->BindRasterizer(dxdc, m_RasterState);
+			m_States->BindBlend(dxdc, m_BlendState);
+		}
+
 		// 렌더 타겟·뷰포트·클리어는 파이프라인이 Setup 선언대로 이미 끝냈다.
-		dxdc->OMSetDepthStencilState(m_DepthState.Get(), 0);
-		dxdc->RSSetState(m_RasterState.Get());
 		dxdc->IASetInputLayout(m_Layout.Get());
 		dxdc->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-		dxdc->PSSetSamplers(0, 1, m_Sampler.GetAddressOf());
 
 		m_VS.Bind(dxdc);
 		m_PS.Bind(dxdc);

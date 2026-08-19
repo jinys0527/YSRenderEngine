@@ -9,6 +9,7 @@
 #include "Timer.h"
 
 #include "RenderPipeline.h"
+#include "StateCache.h"
 #include "ResourceRegistry.h"
 
 #include "DemoPasses.h"
@@ -133,6 +134,10 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	//-------------------------------------------------------------
 	// 씬
 	//-------------------------------------------------------------
+	// 스테이트 캐시는 패스들이 공유한다. 같은 서술이면 같은 객체가 간다.
+	ys::StateCache states;
+	states.Init(device.GetDevice());
+
 	DemoScene scene;
 	if (FAILED(scene.Init(device, kWidth, kHeight)))
 	{
@@ -146,8 +151,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	auto opaquePass = std::make_unique<ys::OpaquePass>(sceneColor, sceneDepth);
 	auto blitPass   = std::make_unique<BlitPass>(sceneColor, backbuffer);
 
-	if (FAILED(opaquePass->Init(device, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
-	    FAILED(blitPass->Init(device)))
+	if (FAILED(opaquePass->Init(device, states, L"..\\..\\App\\Shaders\\Opaque.hlsl")) ||
+	    FAILED(blitPass->Init(device, states)))
 	{
 		MessageBoxW(hwnd, L"셰이더 로드 실패", L"YSRenderEngine", MB_OK | MB_ICONERROR);
 		return 0;
@@ -182,8 +187,9 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	// 계측은 붙이지 않는다 — 검증 실행에 프로파일링 부하를 섞지 않는다.
 	if (golden.enabled)
 	{
-		const int failed = RunGoldenTests(device, pipeline, registry, golden);
+		const int failed = RunGoldenTests(device, pipeline, registry, scene, frameData, &states, golden);
 
+		states.Release();
 		registry.Release();
 		device.Release();
 		return failed;
@@ -214,6 +220,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	}
 
 	profiler.Flush();
+	states.Release();
 	registry.Release();
 	device.Release();
 	return 0;

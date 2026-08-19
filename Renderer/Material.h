@@ -14,6 +14,14 @@
 
 namespace ys
 {
+	// 샘플링 방식. 밉·이방성 필터링 차이를 눈으로 확인하기 위한 것이다.
+	enum class SamplerMode : uint32_t
+	{
+		Point,          // 필터링 없음
+		Linear,         // 이중선형 + 밉
+		Anisotropic,    // 이방성. 비스듬한 면에서 차이가 크다
+	};
+
 	class Material
 	{
 	public:
@@ -25,8 +33,11 @@ namespace ys
 		float alpha = 1.0f;
 		float power = 16.0f;      // 거칠기(스페큘러 지수)
 
-		// 텍스처는 다음 사다리(TextureMapping)에서 붙는다.
 		ID3D11ShaderResourceView* diffuseTexture = nullptr;
+
+		// 샘플링 방식. Triworld의 SS_ 슬롯 상수에 대응한다.
+		// TextureMapping 사다리에서 확인하는 것이 이 부분이다.
+		SamplerMode samplerMode = SamplerMode::Anisotropic;
 
 		std::string name;
 

@@ -10,6 +10,7 @@
 
 #include "RenderPass.h"
 #include "Shader.h"
+#include "StateCache.h"
 
 class BlitPass : public ys::RenderPass
 {
@@ -17,7 +18,7 @@ public:
 	BlitPass(ys::ResourceHandle source, ys::ResourceHandle target)
 		: m_Source(source), m_Target(target) {}
 
-	HRESULT Init(Device& device);
+	HRESULT Init(Device& device, ys::StateCache& states);
 
 	std::string_view Name() const override { return "Blit"; }
 
@@ -37,5 +38,8 @@ private:
 
 	VertexShader m_VS;
 	PixelShader  m_PS;
-	ComPtr<ID3D11SamplerState> m_Sampler;
+	ys::StateCache*          m_States = nullptr;
+	ID3D11SamplerState*      m_Sampler = nullptr;
+	ID3D11DepthStencilState* m_DepthOff = nullptr;
+	ID3D11BlendState*        m_BlendOpaque = nullptr;
 };

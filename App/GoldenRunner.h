@@ -15,11 +15,14 @@
 #include <string>
 
 class Device;
+class DemoScene;
 
 namespace ys
 {
 	class RenderPipeline;
 	class ResourceRegistry;
+	class StateCache;
+	struct FrameData;
 }
 
 struct GoldenOptions
@@ -36,4 +39,7 @@ GoldenOptions ParseGoldenOptions();
 int RunGoldenTests(Device& device,
                    ys::RenderPipeline& pipeline,
                    ys::ResourceRegistry& registry,
+                   DemoScene& scene,
+                   ys::FrameData& frameData,
+                   const ys::StateCache* states,
                    const GoldenOptions& options);

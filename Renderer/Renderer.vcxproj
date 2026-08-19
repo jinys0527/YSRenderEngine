@@ -79,6 +79,8 @@
     <ClInclude Include="Mesh.h" />
     <ClInclude Include="OpaquePass.h" />
     <ClInclude Include="ShaderConstants.h" />
+    <ClInclude Include="StateCache.h" />
+    <ClInclude Include="Texture.h" />
     <ClInclude Include="RenderPass.h" />
     <ClInclude Include="RenderPipeline.h" />
   </ItemGroup>
@@ -88,6 +90,8 @@
     <ClCompile Include="GoldenImage.cpp" />
     <ClCompile Include="Mesh.cpp" />
     <ClCompile Include="OpaquePass.cpp" />
+    <ClCompile Include="StateCache.cpp" />
+    <ClCompile Include="Texture.cpp" />
     <ClCompile Include="RenderPipeline.cpp" />
   </ItemGroup>
   <ItemGroup>

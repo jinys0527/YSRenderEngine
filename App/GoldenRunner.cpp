@@ -12,15 +12,19 @@
 #include "RenderPipeline.h"
 #include "ResourceRegistry.h"
 
+#include "StateCache.h"
+
+#include "DemoScene.h"
+
 namespace
 {
-	// 케이스 하나 = "이 패스 구성으로 N프레임 돌린 뒤 백버퍼를 찍는다"
+	// 케이스 하나 = "이렇게 설정하고 N프레임 돌린 뒤 백버퍼를 찍는다"
 	struct GoldenCase
 	{
 		const char* name;
 
-		// 패스 on/off 등 케이스별 설정. nullptr이면 기본 구성 그대로.
-		void (*configure)(ys::RenderPipeline&);
+		// 케이스별 설정. nullptr이면 기본 구성 그대로.
+		void (*configure)(ys::RenderPipeline&, DemoScene&);
 
 		// 캡처 전에 돌릴 프레임 수.
 		// 첫 프레임은 리소스 초기 상태가 섞일 수 있어 몇 장 버린다.
@@ -31,7 +35,13 @@ namespace
 	// 패스를 채워 나가면서 여기에 쌓인다.
 	const GoldenCase kCases[] =
 	{
-		{ "lighting", nullptr, 3 },   // 사다리 1번 : 라이팅 기본식, 노말
+		// 1번 : 라이팅 기본식과 노말. 텍스처를 끄고 음영만 본다.
+		{ "lighting", [](ys::RenderPipeline&, DemoScene& scene)
+		              { scene.SetTexturesEnabled(false); }, 3 },
+
+		// 2번 : 텍스처 + 샘플러. 바닥 세 줄이 Point / Linear / Aniso 다.
+		{ "texturemapping", [](ys::RenderPipeline&, DemoScene& scene)
+		                    { scene.SetTexturesEnabled(true); }, 3 },
 	};
 
 	std::wstring GetExeDir()
@@ -49,7 +59,7 @@ namespace
 		CreateDirectoryW(path.c_str(), nullptr);
 	}
 
-	std::string DescribeEnvironment(Device& device)
+	std::string DescribeEnvironment(Device& device, const ys::StateCache* states)
 	{
 		std::string env;
 		env += "빌드      ";
@@ -61,9 +71,18 @@ namespace
 		env += "드라이버  ";
 		env += device.IsWarp() ? "WARP (소프트웨어 래스터라이저)\n" : "하드웨어\n";
 
-		char buf[96];
+		char buf[160];
 		sprintf_s(buf, "해상도    %ux%u\n", device.GetWidth(), device.GetHeight());
 		env += buf;
+
+		// 스테이트 캐싱이 실제로 먹는지 수치로 남긴다.
+		if (states)
+		{
+			const ys::StateCache::Stats& s = states->GetStats();
+			sprintf_s(buf, "스테이트  생성 %u / 재사용 %u | 바인드 %u 중 %u 건너뜀\n",
+			          s.created, s.reused, s.bindCalls, s.bindsSkipped);
+			env += buf;
+		}
 
 		return env;
 	}
@@ -107,6 +126,9 @@ GoldenOptions ParseGoldenOptions()
 int RunGoldenTests(Device& device,
                    ys::RenderPipeline& pipeline,
                    ys::ResourceRegistry& registry,
+                   DemoScene& scene,
+                   ys::FrameData& frameData,
+                   const ys::StateCache* states,
                    const GoldenOptions& options)
 {
 	const std::wstring exeDir = GetExeDir();
@@ -125,8 +147,11 @@ int RunGoldenTests(Device& device,
 	{
 		if (testCase.configure)
 		{
-			testCase.configure(pipeline);
+			testCase.configure(pipeline, scene);
 		}
+
+		// 설정이 바뀌었으므로 프레임 서술을 다시 만든다.
+		scene.BuildFrame(frameData);
 
 		const auto renderOneFrame = [&](int frame)
 		{
@@ -188,7 +213,7 @@ int RunGoldenTests(Device& device,
 	}
 
 	ys::WriteReport(outDir + L"\\golden-report.md", results, threshold,
-	                DescribeEnvironment(device));
+	                DescribeEnvironment(device, states));
 
 	int failed = 0;
 	for (const ys::GoldenResult& r : results)
